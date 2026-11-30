@@ -26,7 +26,9 @@ export function orbRuntimeFactory(root) {
     detail: 0.5,
     scale: 1,
     introDuration: 1.8,
+    theme: 'auto', // 'auto' | 'dark' | 'light' → uLight (auto: host [data-theme], then prefers-color-scheme)
   };
+  const MORPH_SECS = 1.4; // uMorph: sphere (0) → thinking shape (1)
 
   // ---------------------------------------------------------------- GLSL
   const VERT = `#version 300 es
@@ -44,6 +46,7 @@ uniform float uIntro, uIdle, uSpeak, uThink, uTrans;
 uniform vec3  uColorA, uColorB, uColorC;
 uniform float uGlow, uDetail, uScale;
 uniform vec4  uBg;
+uniform float uClock, uRot, uSpin, uFlow, uMorph, uSpeakE, uHue, uLight, uPass;
 out vec4 fragColor;
 float PX; // size of one pixel in orb space (set in main)
 
@@ -126,8 +129,76 @@ void main(){
   fragColor = vColor * (1.0 - r2) * (1.0 - r2);
 }`;
 
+  // Optional geometry pass: def.geometry = { primitive, grids, passes, vert, frag, blend, post }.
+  // Replaces the fragment pass. Vertex attribute aP = (u, v, kind) from the grids; vert/frag are full
+  // shaders minus the header below (all uniforms are declared here, so don't redeclare them).
+  //   primitive: 'points' | 'triangles'
+  //   grids: [{ nu, nv, kind, signed, cells }]  triangles: (nu+1)x(nv+1) vertices, u,v in 0..1 (signed: v in -1..1)
+  //                                              points+cells: nu x nv points at u=i/nu, v=(j+.5)/nv
+  //   passes: uPass values drawn in order (default [0])
+  //   blend: { dark, light } 'add' | 'over'  (used when there is no post for that theme)
+  //   post:  { dark, light } 'bloom' | 'bubble' | null
+  //          bloom:  additive float scene + quarter-res bloom, tone mapped. uGlow = bloom, uDetail = saturation.
+  //          bubble: additive float scene → coverage "bubble" + blurred coloured glow (uGlow) for light pages.
+  // orbFit() = clip scale for a radius-1 shape (ORB_R * uScale, aspect corrected), for gl_Position = vec4(p.xy * fit * d, 0, d - p.z).
+  const GEOM_VERT_HEAD = `#version 300 es
+${UNI_DECL}
+layout(location=0) in vec3 aP;
+const float ORB_R = 0.45; // radius-1 shape → same on-screen size as the other orbs
+vec2 orbFit(){ float s = ORB_R * uScale; return uRes.x > uRes.y ? vec2(s * uRes.y / uRes.x, s) : vec2(s, s * uRes.x / uRes.y); }
+`;
+  const GEOM_FRAG_HEAD = `#version 300 es
+${UNI_DECL}
+`;
+  const POST_VERT = `#version 300 es
+out vec2 vUv;
+void main(){ vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); vUv = p; gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }`;
+  // keepAlpha: 0 = rgb only (bloom), 1 = rgba (bubble)
+  const BLUR_FRAG = `#version 300 es
+precision highp float;
+uniform sampler2D uTex; uniform vec2 uDir; uniform float uKeepA;
+in vec2 vUv; out vec4 o;
+void main(){
+  vec4 c = texture(uTex, vUv) * 0.227;
+  c += (texture(uTex, vUv + uDir * 1.385) + texture(uTex, vUv - uDir * 1.385)) * 0.316;
+  c += (texture(uTex, vUv + uDir * 3.231) + texture(uTex, vUv - uDir * 3.231)) * 0.070;
+  o = uKeepA > 0.5 ? c : vec4(c.rgb, 1.0);
+}`;
+  const BLOOM_FRAG = `#version 300 es
+precision highp float;
+uniform sampler2D uScene, uBloom; uniform vec4 uBg; uniform float uGlow, uSat;
+in vec2 vUv; out vec4 o;
+void main(){
+  vec3 c = texture(uScene, vUv).rgb + texture(uBloom, vUv).rgb * uGlow;
+  c = 1.0 - exp(-max(c, 0.0)); // soft shoulder: saturated colours roll toward white
+  float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  c = clamp(mix(vec3(lum), c, uSat), 0.0, 1.0);
+  if (uBg.a > 0.5) { o = vec4(uBg.rgb + c * (1.0 - uBg.rgb), 1.0); return; }
+  o = vec4(c, max(max(c.r, c.g), c.b)); // premultiplied light over a transparent canvas
+}`;
+  const BUBBLE_FRAG = `#version 300 es
+precision highp float;
+uniform sampler2D uScene, uBloom; uniform vec4 uBg; uniform float uGlow;
+in vec2 vUv; out vec4 o;
+void main(){
+  vec4 S = texture(uScene, vUv), B = texture(uBloom, vUv);
+  if (any(isnan(S))) S = vec4(0.0);
+  if (any(isnan(B))) B = vec4(0.0);
+  float k = 1.0 - exp(-S.a * 1.5);
+  vec3 col = clamp(S.rgb / max(S.a, 1e-4), 0.0, 1.0);
+  float gk = (1.0 - exp(-B.a * 2.2)) * 0.55 * (uGlow / 0.6);
+  gk = clamp(gk, 0.0, 1.0);
+  vec3 gc = clamp(B.rgb / max(B.a, 1e-4), 0.0, 1.0);
+  float lum = dot(gc, vec3(0.2126, 0.7152, 0.0722));
+  gc = clamp(mix(vec3(lum), gc, 1.5), 0.0, 1.0);
+  vec3 pm = col * k + gc * gk * (1.0 - k);
+  float pa = k + gk * (1.0 - k);
+  o = uBg.a > 0.5 ? vec4(pm + uBg.rgb * (1.0 - pa), 1.0) : vec4(pm, pa);
+}`;
+
   const UNIFORMS = ['uRes', 'uTime', 'uLevel', 'uBass', 'uMid', 'uHigh', 'uIntro', 'uIdle', 'uSpeak',
-    'uThink', 'uTrans', 'uColorA', 'uColorB', 'uColorC', 'uGlow', 'uDetail', 'uScale', 'uBg'];
+    'uThink', 'uTrans', 'uColorA', 'uColorB', 'uColorC', 'uGlow', 'uDetail', 'uScale', 'uBg',
+    'uClock', 'uRot', 'uSpin', 'uFlow', 'uMorph', 'uSpeakE', 'uHue', 'uLight', 'uPass'];
 
   // ---------------------------------------------------------------- utils
   const clamp01 = (v) => Math.min(1, Math.max(0, v));
@@ -178,14 +249,20 @@ void main(){
       });
       if (!gl) throw new Error('WebGL2 is not available in this browser.');
       this.gl = gl;
+      this.floatOK = !!gl.getExtension('EXT_color_buffer_float');
       this.programs = new Map();
       this.vao = gl.createVertexArray();
+      this.post = null;
+      this.rt = null;
       this.lost = false;
       canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; });
       canvas.addEventListener('webglcontextrestored', () => {
         this.lost = false;
+        this.floatOK = !!gl.getExtension('EXT_color_buffer_float');
         this.programs = new Map();
         this.vao = gl.createVertexArray();
+        this.post = null;
+        this.rt = null;
       });
     }
 
@@ -203,7 +280,7 @@ void main(){
       return sh;
     }
 
-    _link(vs, fs) {
+    _link(vs, fs, names = UNIFORMS) {
       const gl = this.gl;
       const prog = gl.createProgram();
       gl.attachShader(prog, this._compile(gl.VERTEX_SHADER, vs));
@@ -213,18 +290,171 @@ void main(){
         throw new Error('Program link error: ' + gl.getProgramInfoLog(prog));
       }
       const loc = {};
-      for (const u of UNIFORMS) loc[u] = gl.getUniformLocation(prog, u);
+      for (const u of names) loc[u] = gl.getUniformLocation(prog, u);
       return { prog, loc };
     }
 
     program(def) {
-      const key = def.id + ':' + def.frag.length + ':' + (def.points ? def.points.vert.length : 0);
+      const g = def.geometry;
+      const key = def.id + ':' + (def.frag ? def.frag.length : 0) + ':' + (def.points ? def.points.vert.length : 0) +
+        ':' + (g ? g.vert.length + '/' + g.frag.length : 0);
       let p = this.programs.get(key);
       if (p) return p;
-      p = this._link(VERT, FRAG_HEAD + def.frag + FRAG_TAIL);
+      p = {};
+      if (def.frag) Object.assign(p, this._link(VERT, FRAG_HEAD + def.frag + FRAG_TAIL));
       if (def.points) p.points = this._link(POINTS_VERT_HEAD + def.points.vert + POINTS_VERT_TAIL, POINTS_FRAG);
+      if (g) p.geom = this._buildGeometry(g);
       this.programs.set(key, p);
       return p;
+    }
+
+    _buildGeometry(g) {
+      const gl = this.gl;
+      const geo = this._link(GEOM_VERT_HEAD + g.vert, GEOM_FRAG_HEAD + g.frag);
+      const verts = [], idx = [];
+      const tri = g.primitive === 'triangles';
+      for (const s of g.grids) {
+        const vMap = (v) => (s.signed ? v * 2 - 1 : v);
+        const base = verts.length / 3;
+        if (!tri && s.cells) {
+          for (let i = 0; i < s.nu; i++) for (let j = 0; j < s.nv; j++) verts.push(i / s.nu, vMap((j + 0.5) / s.nv), s.kind || 0);
+          continue;
+        }
+        for (let j = 0; j <= s.nv; j++) for (let i = 0; i <= s.nu; i++) verts.push(i / s.nu, vMap(j / s.nv), s.kind || 0);
+        if (tri) {
+          for (let j = 0; j < s.nv; j++) for (let i = 0; i < s.nu; i++) {
+            const a = base + j * (s.nu + 1) + i, b = a + 1, c = a + s.nu + 1, d = c + 1;
+            idx.push(a, b, c, b, d, c);
+          }
+        }
+      }
+      geo.vao = gl.createVertexArray();
+      gl.bindVertexArray(geo.vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+      geo.count = verts.length / 3;
+      if (tri) {
+        const big = geo.count > 65535;
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, big ? new Uint32Array(idx) : new Uint16Array(idx), gl.STATIC_DRAW);
+        geo.indexType = big ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT;
+        geo.count = idx.length;
+      }
+      gl.bindVertexArray(null);
+      return geo;
+    }
+
+    _postPrograms() {
+      if (this.post) return this.post;
+      const names = ['uTex', 'uDir', 'uKeepA', 'uScene', 'uBloom', 'uBg', 'uGlow', 'uSat'];
+      this.post = {
+        blur: this._link(POST_VERT, BLUR_FRAG, names),
+        bloom: this._link(POST_VERT, BLOOM_FRAG, names),
+        bubble: this._link(POST_VERT, BUBBLE_FRAG, names),
+      };
+      return this.post;
+    }
+
+    _target(w, h) {
+      const gl = this.gl;
+      const tex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      const hdr = this.floatOK;
+      gl.texImage2D(gl.TEXTURE_2D, 0, hdr ? gl.RGBA16F : gl.RGBA8, w, h, 0, gl.RGBA, hdr ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE, null);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      const fbo = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      return { tex, fbo, w, h };
+    }
+
+    _targets(w, h) {
+      const rt = this.rt;
+      if (rt && rt.scene.w === w && rt.scene.h === h) return rt;
+      const gl = this.gl;
+      if (rt) for (const t of [rt.scene, rt.a, rt.b]) { gl.deleteTexture(t.tex); gl.deleteFramebuffer(t.fbo); }
+      const qw = Math.max(1, w >> 2), qh = Math.max(1, h >> 2);
+      this.rt = { scene: this._target(w, h), a: this._target(qw, qh), b: this._target(qw, qh) };
+      return this.rt;
+    }
+
+    _drawGeometry(def, geo, u, w, h) {
+      const gl = this.gl;
+      const g = def.geometry;
+      const light = u.uLight > 0.5;
+      const theme = light ? 'light' : 'dark';
+      const post = g.post ? g.post[theme] : null;
+      const passes = g.passes || [0];
+      const bg = u.uBg || [0, 0, 0, 0];
+      const drawScene = () => {
+        gl.useProgram(geo.prog);
+        this._uniforms(geo.loc, u, w, h);
+        gl.bindVertexArray(geo.vao);
+        for (const pass of passes) {
+          gl.uniform1f(geo.loc.uPass, pass);
+          if (g.primitive === 'triangles') gl.drawElements(gl.TRIANGLES, geo.count, geo.indexType, 0);
+          else gl.drawArrays(gl.POINTS, 0, geo.count);
+        }
+      };
+      gl.enable(gl.BLEND);
+      if (!post) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, w, h);
+        gl.clearColor(bg[0] * bg[3], bg[1] * bg[3], bg[2] * bg[3], bg[3]);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        const mode = g.blend ? g.blend[theme] : 'add';
+        if (mode === 'over') gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+        else gl.blendFunc(gl.ONE, gl.ONE);
+        drawScene();
+        gl.disable(gl.BLEND);
+        return;
+      }
+      // scene → float target (additive), blur at quarter res, composite to the screen
+      const rt = this._targets(w, h);
+      const P = this._postPrograms();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, rt.scene.fbo);
+      gl.viewport(0, 0, w, h);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.blendFunc(gl.ONE, gl.ONE);
+      drawScene();
+      gl.disable(gl.BLEND);
+
+      gl.useProgram(P.blur.prog);
+      gl.bindVertexArray(this.vao);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.uniform1i(P.blur.loc.uTex, 0);
+      gl.uniform1f(P.blur.loc.uKeepA, post === 'bubble' ? 1 : 0);
+      const pass = (src, dst, dx, dy) => {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fbo);
+        gl.viewport(0, 0, dst.w, dst.h);
+        gl.bindTexture(gl.TEXTURE_2D, src.tex);
+        gl.uniform2f(P.blur.loc.uDir, dx / src.w, dy / src.h);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+      };
+      pass(rt.scene, rt.a, 0, 0);
+      pass(rt.a, rt.b, 1, 0); pass(rt.b, rt.a, 0, 1);
+      pass(rt.a, rt.b, 2.5, 0); pass(rt.b, rt.a, 0, 2.5);
+      if (post === 'bubble') { pass(rt.a, rt.b, 4, 0); pass(rt.b, rt.a, 0, 4); }
+
+      const C = post === 'bubble' ? P.bubble : P.bloom;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, w, h);
+      gl.useProgram(C.prog);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, rt.scene.tex);
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, rt.a.tex);
+      gl.uniform1i(C.loc.uScene, 0); gl.uniform1i(C.loc.uBloom, 1);
+      gl.uniform4fv(C.loc.uBg, bg);
+      gl.uniform1f(C.loc.uGlow, u.uGlow);
+      gl.uniform1f(C.loc.uSat, 1 + 0.9 * u.uDetail);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.activeTexture(gl.TEXTURE0);
     }
 
     _uniforms(loc, u, w, h) {
@@ -247,6 +477,15 @@ void main(){
       gl.uniform1f(loc.uDetail, u.uDetail);
       gl.uniform1f(loc.uScale, u.uScale);
       gl.uniform4fv(loc.uBg, u.uBg || [0, 0, 0, 0]);
+      gl.uniform1f(loc.uClock, u.uClock || 0);
+      gl.uniform1f(loc.uRot, u.uRot || 0);
+      gl.uniform1f(loc.uSpin, u.uSpin || 0);
+      gl.uniform1f(loc.uFlow, u.uFlow || 0);
+      gl.uniform1f(loc.uMorph, u.uMorph || 0);
+      gl.uniform1f(loc.uSpeakE, u.uSpeakE || 0);
+      gl.uniform1f(loc.uHue, u.uHue || 0);
+      gl.uniform1f(loc.uLight, u.uLight || 0);
+      gl.uniform1f(loc.uPass, 0);
     }
 
     draw(def, u, w, h) {
@@ -256,6 +495,7 @@ void main(){
       if (c.width !== w) c.width = w;
       if (c.height !== h) c.height = h;
       const P = this.program(def);
+      if (P.geom) { this._drawGeometry(def, P.geom, u, w, h); return true; }
       gl.viewport(0, 0, w, h);
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
@@ -325,11 +565,27 @@ void main(){
       this.simT = 0;
       this.f = { level: 0, bass: 0, mid: 0, high: 0 };
       this.u = {};
+      this.clock = 0; this.rot = 0; this.spin = 0; this.flow = 0;
+      this.morphP = this.sm.state === 'thinking' ? 1 : 0;
+      this.userTalk = 0;
+      this.lightOverride = null; // true/false forces the theme (gallery stage), null = config.theme
+    }
+    _light() {
+      if (this.lightOverride != null) return this.lightOverride ? 1 : 0;
+      const th = this.config.theme;
+      if (th === 'light') return 1;
+      if (th === 'dark') return 0;
+      const doc = root.document;
+      const host = doc && doc.documentElement ? doc.documentElement.getAttribute('data-theme') : null;
+      if (host === 'light') return 1;
+      if (host === 'dark') return 0;
+      if (!this._mq && root.matchMedia) this._mq = root.matchMedia('(prefers-color-scheme: light)');
+      return this._mq && this._mq.matches ? 1 : 0;
     }
     setState(s) { this.sm.set(s); }
     get state() { return this.sm.state; }
     setConfig(partial) { Object.assign(this.config, partial); }
-    reset() { this.time = 0; this.simT = 0; }
+    reset() { this.time = 0; this.simT = 0; this.clock = this.rot = this.spin = this.flow = 0; }
 
     /** live: features from AudioReactor (or manual) – null/inactive → simulated voice */
     update(dt, live) {
@@ -368,6 +624,31 @@ void main(){
       u.uDetail = c.detail;
       u.uScale = c.scale;
       u.uBg = c.background ? (() => { const b = hexToRgb(c.background); return [b[0], b[1], b[2], 1]; })() : [0, 0, 0, 0];
+
+      // Plain clocks for shape-morphing orbs: uMorph eases sphere → thinking shape in 1.4 s
+      // (transition holds the halfway blob); spin/flow speed up while thinking, rot follows the voice.
+      const eff = this.sm.effective;
+      const target = eff === 'thinking' ? 1 : eff === 'transition' ? 0.5 : 0;
+      const step = dt / MORPH_SECS;
+      this.morphP += Math.max(-step, Math.min(step, target - this.morphP));
+      const m = this.morphP * this.morphP * (3 - 2 * this.morphP);
+      const sp = c.speed;
+      this.clock += dt * sp;
+      const tt = this.clock;
+      const pace = 1 + 0.35 * m * (Math.sin(tt * 0.53) * 0.6 + Math.sin(tt * 1.37 + 0.8) * 0.4);
+      this.rot += dt * sp * (0.12 + u.uLevel * 0.25);
+      this.spin += dt * sp * (0.18 + 0.3 * u.uLevel) * (1 + 1.6 * m) * pace;
+      this.flow += dt * sp * (0.35 + 0.9 * m) * (2 - pace);
+      this.userTalk += ((hasLive ? Math.min(1, f.level * 2.5) : 0) - this.userTalk) * Math.min(1, dt * 5);
+      u.uClock = this.clock;
+      u.uRot = this.rot;
+      u.uSpin = this.spin;
+      u.uFlow = this.flow;
+      u.uMorph = m;
+      u.uSpeakE = clamp01(f.level * 1.6);
+      // who is talking: the AI (speaking) pulls toward -1, the user's live voice in idle toward +1
+      u.uHue = (1 - w.speak) * w.idle * this.userTalk - w.speak;
+      u.uLight = this._light();
       return u;
     }
   }
@@ -487,7 +768,7 @@ void main(){
   function defineElement(tag = 'ai-orb') {
     if (!root.customElements || root.customElements.get(tag)) return;
     class AiOrbElement extends HTMLElement {
-      static get observedAttributes() { return ['state', 'orb']; }
+      static get observedAttributes() { return ['state', 'orb', 'theme']; }
       constructor() {
         super();
         const shadow = this.attachShadow({ mode: 'open' });
@@ -501,10 +782,11 @@ void main(){
       _setup() {
         const id = this.getAttribute('orb') || registry.last;
         const def = registry.defs[id];
-        if (!def) { console.warn('[ai-orb] unknown orb', id); return; }
+        if (!def) { if (!this._warned) console.warn('[ai-orb] unknown orb (waiting for it to register)', id); this._warned = true; return; }
         const prevCfg = this.inst ? this.inst.config : null;
         this.inst = new OrbInstance(def, Object.assign({}, registry.configs[id], this._cfg || {}), this.getAttribute('state') || 'intro');
         if (prevCfg && this._cfg) this.inst.setConfig(this._cfg);
+        if (this.hasAttribute('theme')) this.inst.setConfig({ theme: this.getAttribute('theme') });
       }
       connectedCallback() {
         if (!this.renderer) this.renderer = new OrbRenderer(this.canvas);
@@ -525,6 +807,7 @@ void main(){
       attributeChangedCallback(name, _o, v) {
         if (name === 'state' && this.inst) this.inst.setState(v);
         if (name === 'orb' && this.inst) this._setup();
+        if (name === 'theme' && this.inst) this.inst.setConfig({ theme: v || 'auto' });
       }
       _resize() {
         const dpr = Math.min(root.devicePixelRatio || 1, 2);
@@ -534,6 +817,7 @@ void main(){
       }
       _loop(now) {
         this._raf = requestAnimationFrame(this._loop);
+        if (!this.inst && registry.defs[this.getAttribute('orb') || registry.last]) this._setup(); // orb file loaded later
         if (!this._visible || !this.inst) { this._last = now; return; }
         const dt = Math.min(0.1, this._last ? (now - this._last) / 1000 : 0.016);
         this._last = now;
