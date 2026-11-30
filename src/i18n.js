@@ -70,6 +70,8 @@ export const STRINGS = {
       dots: { description: 'Esfera oca de pontos de vários tamanhos que gira e dá giros rápidos.', detail: 'Quantidade de pontos' },
       lattice: { description: 'Borda cromática em volta de fios neon que fluem, somem até restar só o anel e voltam a crescer.', detail: 'Quantidade de linhas' },
       aqua: { description: 'Esfera de vidro azul com fitas de fumaça se dobrando por dentro.', detail: 'Quantidade de fitas' },
+      glass: { description: 'Esfera de vidro com faixas de seda que vira um anel de tubos trançados ao pensar. Bloom no escuro, bolha de sabão no claro.', detail: 'Saturação' },
+      meridian: { description: 'Esfera de pontinhos em meridianos que voam para formar um anel de corda ao pensar. Brilha no escuro, vira tinta no claro.', detail: 'Tamanho dos pontos' },
     },
   },
 };

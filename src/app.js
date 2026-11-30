@@ -99,6 +99,7 @@ const cards = ORBS.map((def, i) => {
   const canvas = $('canvas', el);
   const card = { def, el, canvas, ctx: canvas.getContext('2d'), inst: new Runtime.OrbInstance(def, saved[def.id] || {}, 'intro'), visible: true, hover: false, delay: i * 0.09 };
   card.inst.sm.intro = 0;
+  card.inst.lightOverride = false; // grid is dark
   el.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') { card.hover = true; card.inst.setState('speaking'); } });
   el.addEventListener('pointerleave', () => { if (card.hover) { card.hover = false; card.inst.setState(source === 'sim' ? 'idle' : 'auto'); } });
   el.addEventListener('click', () => openDetail(card));
@@ -150,6 +151,7 @@ function setDetailState(s) {
 function openDetail(card) {
   if (!stageRenderer) stageRenderer = new Runtime.OrbRenderer(stageCanvas);
   current = { card, inst: new Runtime.OrbInstance(card.def, saved[card.def.id] || {}, 'intro') };
+  current.inst.lightOverride = stageLight();
   detail.hidden = false;
   document.body.style.overflow = 'hidden';
   $('#dTitle').textContent = card.def.name;
@@ -170,10 +172,14 @@ function closeDetail() {
 $('#closeBtn').addEventListener('click', closeDetail);
 window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !detail.hidden) closeDetail(); });
 
+// themed orbs (Glass, Dots) switch to their light look on the light background
+const stageLight = () => $('#stage').dataset.bg === 'light';
 $$('.stage-bg button').forEach((b) => b.addEventListener('click', () => {
   $$('.stage-bg button').forEach((x) => x.classList.toggle('on', x === b));
   $('#stage').dataset.bg = b.dataset.bg;
+  if (current) current.inst.lightOverride = stageLight();
 }));
+const isLightColor = (hex) => { const c = Runtime.hexToRgb(hex); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2] > 0.5; };
 
 function applyConfig(partial) {
   const id = current.card.def.id;
@@ -285,6 +291,7 @@ $('#recordBtn').addEventListener('click', async () => {
       format: $('#vFormat').value,
       background: $('#vBg').value,
       transparent: $('#vAlpha').checked,
+      light: $('#vAlpha').checked ? stageLight() : isLightColor($('#vBg').value),
       live: $('#vLive').checked && audio.active ? audio : null,
       onProgress: (p) => { $('i', prog).style.width = (p * 100).toFixed(1) + '%'; },
     });

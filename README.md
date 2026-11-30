@@ -66,6 +66,29 @@ Uniforms e helpers disponíveis (veja `FRAG_HEAD` em `src/runtime.js`):
 
 Helpers: `noise3`, `fbm3`, `hash11`, `hash31`, `rot`, `glow`, `addLight`, `halo`, `thinkArc`, `transRing`.
 
+### Geometria e tema (Glass, Dots)
+
+Orbs com malha ou nuvem de pontos própria usam `geometry` no lugar de `frag` (veja `src/orbs/glass.js` e `src/orbs/meridian.js`, portados do voice-orb):
+
+```js
+geometry: {
+  primitive: 'triangles',                 // ou 'points'
+  grids: [{ nu: 160, nv: 80, kind: -1 }], // atributo aP = (u, v, kind); signed: v em -1..1; cells: grade de pontos
+  passes: [1, 0],                         // valores de uPass desenhados em ordem
+  blend: { dark: 'add', light: 'over' },  // quando não há post para o tema
+  post:  { dark: 'bloom', light: 'bubble' },
+  vert, frag,                             // shaders completos, sem o header (os uniforms já vêm declarados)
+}
+```
+
+- `bloom` (escuro): cena aditiva em float + bloom em 1/4 da resolução. `uGlow` = força do bloom, `uDetail` = saturação.
+- `bubble` (claro): cobertura tipo bolha de sabão + brilho colorido desfocado (`uGlow`), feito para fundo branco.
+- `orbFit()` dá a escala de clip para uma forma de raio 1: `gl_Position = vec4(p.xy * orbFit() * d, 0, d - p.z)`.
+
+Uniforms extras (todos os orbs recebem): `uLight` (0 escuro / 1 claro), `uMorph` (esfera → forma de *thinking* em 1.4 s; *transition* segura no meio), `uClock`, `uRot`, `uSpin`, `uFlow`, `uSpeakE` (envelope da voz), `uHue` (−1 IA falando, +1 usuário), `uPass`.
+
+Tema: na galeria, o fundo claro do palco liga o visual claro. No export, `theme: 'auto' | 'dark' | 'light'` (config ou atributo `theme`); `auto` segue `[data-theme]` do `<html>` e depois `prefers-color-scheme`.
+
 ## Estrutura
 
 ```
