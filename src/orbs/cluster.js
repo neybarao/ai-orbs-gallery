@@ -27,8 +27,8 @@ float clMap(vec3 q){
     vec3 dir = vec3(rr * cos(ph), u, rr * sin(ph));
     dir.xz = rot(0.5 * sin(t * (0.35 + 0.2 * hash11(fi)) + fi)) * dir.xz;
     dir.xy = rot(0.4 * sin(t * (0.3 + 0.2 * hash11(fi + 3.0)) + fi * 1.7)) * dir.xy;
-    float rad = 0.21 + 0.03 * sin(t * 0.9 + fi * 2.3) + 0.04 * uLevel * hash11(fi + 9.0);
-    float s = mix(0.18, 0.23, hash11(fi * 5.1)) * (1.0 + 0.1 * uBass);
+    float rad = 0.21 + 0.03 * sin(t * 0.9 + fi * 2.3) + 0.11 * uLevel * hash11(fi + 9.0);
+    float s = mix(0.18, 0.23, hash11(fi * 5.1)) * (1.0 + 0.22 * uBass);
     vec3 o = q - dir * rad;
     // squashed along the radial axis so blobs press into each other
     float sq = length(o - dir * dot(o, dir) * 0.25) - s;
@@ -85,7 +85,7 @@ vec4 orb(vec2 p){
       col = vec4(c, 1.0);
     }
   }
-  col = addLight(col, uColorC * halo(r, 0.44) * smoothstep(0.4, 0.52, r) * (0.02 + 0.08 * uGlow + 0.1 * uLevel));
+  col = addLight(col, uColorC * halo(r, 0.44) * smoothstep(0.4, 0.52, r) * (0.02 + 0.08 * uGlow + 0.35 * uLevel));
   col = addLight(col, uColorA * thinkArc(p, 0.54) * 0.9);
   col = addLight(col, uColorC * transRing(r, 0.48) * 0.6);
   return col;

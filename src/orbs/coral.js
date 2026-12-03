@@ -23,7 +23,7 @@ mat2 crA, crB;
 float crMap(vec3 q, out float h){
   q.xz = crA * q.xz; q.yz = crB * q.yz;
   h = crH(normalize(q));
-  return (length(q) - 0.3 - h * (0.15 + 0.08 * uLevel + 0.02 * uBass)) * 0.45;
+  return (length(q) - 0.3 - 0.035 * uBass - h * (0.15 + 0.2 * uLevel + 0.06 * uBass)) * 0.45;
 }
 vec4 orb(vec2 p){
   float t = uTime;
@@ -61,7 +61,7 @@ vec4 orb(vec2 p){
       col = vec4(c, 1.0);
     }
   }
-  col = addLight(col, uColorA * halo(r, 0.47) * smoothstep(0.43, 0.52, r) * (0.03 + 0.15 * uGlow + 0.25 * uLevel));
+  col = addLight(col, uColorA * halo(r, 0.47) * smoothstep(0.43, 0.52, r) * (0.03 + 0.15 * uGlow + 0.55 * uLevel));
   col = addLight(col, uColorC * thinkArc(p, 0.56) * 0.8);
   col = addLight(col, uColorA * transRing(r, 0.5) * 0.7);
   return col;
