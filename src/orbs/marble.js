@@ -11,7 +11,7 @@ export default {
 vec4 orb(vec2 p){
   float t = uTime;
   float r = length(p);
-  float R = 0.4 + 0.02 * uBass;
+  float R = 0.4 + 0.05 * uBass;
   float soft = mix(0.04, 0.012, uDetail);
   float body = smoothstep(R + soft, R - soft, r);
   float rr = min(r / R, 0.999);
@@ -23,8 +23,8 @@ vec4 orb(vec2 p){
     if (s == 1) q.z = -q.z;
     q.xy = rot(0.35 * sin(t * 0.4)) * q.xy;
     q.xz = rot(t * 0.6) * q.xz;
-    float y = q.y - (0.28 + 0.1 * uLevel) * sin(q.x * 2.5 + q.z * 1.5 + t * 0.9) + 0.05;
-    float w = mix(0.17, 0.08, uDetail) * (1.0 + 0.8 * uLevel) * (0.7 + 0.5 * (0.5 + 0.5 * q.z));
+    float y = q.y - (0.28 + 0.24 * uLevel) * sin(q.x * 2.5 + q.z * 1.5 + t * 0.9) + 0.05;
+    float w = mix(0.17, 0.08, uDetail) * (1.0 + 1.6 * uLevel) * (0.7 + 0.5 * (0.5 + 0.5 * q.z));
     float band = exp(-y * y / (w * w));
     vec3 bc = mix(uColorB, uColorA, smoothstep(-0.6, 0.6, q.x));
     float vis = s == 0 ? 1.0 : 0.3;
@@ -35,7 +35,7 @@ vec4 orb(vec2 p){
   c += vec3(1.0) * pow(max(dot(n, normalize(vec3(-0.4, 0.6, 0.7))), 0.0), 6.0) * 0.08;
   c = min(c, vec3(1.0));
   vec4 col = vec4(c * body, body);
-  col = addLight(col, mix(uColorA, uColorB, 0.5) * halo(r, R) * smoothstep(R, R + 0.06, r) * (0.05 + 0.2 * uGlow + 0.3 * uLevel));
+  col = addLight(col, mix(uColorA, uColorB, 0.5) * halo(r, R) * smoothstep(R, R + 0.06, r) * (0.05 + 0.2 * uGlow + 0.65 * uLevel));
   col = addLight(col, uColorA * thinkArc(p, R + 0.05) * 0.9);
   col = addLight(col, uColorB * transRing(r, R));
   return col;

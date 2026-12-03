@@ -13,7 +13,7 @@ vec3 aqSheet(vec2 q, float seed){
   vec2 w = q + 0.35 * vec2(noise3(vec3(q * 1.6, t * 0.3 + seed)), noise3(vec3(q * 1.6 + 7.0, t * 0.3 - seed))) - 0.17;
   float v = noise3(vec3(w * mix(1.6, 2.6, uDetail), t * 0.25 + seed * 3.0));
   float s = abs(v - 0.5);
-  float th = 0.07 + 0.03 * uLevel;
+  float th = 0.07 + 0.06 * uLevel;
   float sheet = smoothstep(th, th * 0.3, s);
   float edge = exp(-abs(s - th * 0.85) * 70.0);
   vec3 c = mix(uColorA, uColorB, smoothstep(0.3, 0.7, noise3(vec3(w * 1.2, seed + t * 0.1))));
@@ -23,15 +23,15 @@ vec3 aqSheet(vec2 q, float seed){
 vec4 orb(vec2 p){
   float t = uTime;
   float r = length(p);
-  float R = 0.42 + 0.02 * uBass;
+  float R = 0.42 + 0.05 * uBass;
   vec3 acc = vec3(0.0);
   float body = smoothstep(R + PX, R - PX, r);
   if (body > 0.0) {
     float rr = min(r / R, 0.999);
     vec2 q = p / R;
     vec3 c = uColorA * 0.04 + uColorB * 0.03 * (1.0 - rr);
-    c += aqSheet(rot(t * 0.07) * q, 0.0) * (0.8 + 0.6 * uLevel);
-    c += aqSheet(rot(-t * 0.05) * q * 1.2 + 1.3, 4.1) * 0.7 * (0.8 + 0.6 * uLevel);
+    c += aqSheet(rot(t * 0.07) * q, 0.0) * (0.8 + 1.3 * uLevel);
+    c += aqSheet(rot(-t * 0.05) * q * 1.2 + 1.3, 4.1) * 0.7 * (0.8 + 1.3 * uLevel);
     // keep the ribbons inside the glass
     c *= smoothstep(1.0, 0.85, rr);
     c += uColorA * pow(rr, 7.0) * 0.5;
@@ -43,9 +43,9 @@ vec4 orb(vec2 p){
   }
   float d = abs(r - R);
   acc += uColorC * smoothstep(0.004 + PX, 0.0, d) * 0.9;
-  acc += uColorA * exp(-d * (50.0 - 20.0 * uGlow)) * (0.45 + 0.4 * uLevel);
+  acc += uColorA * exp(-d * (50.0 - 20.0 * uGlow)) * (0.45 + 0.9 * uLevel);
   vec4 col = vec4(acc, max(body * 0.85, clamp(lum(acc), 0.0, 1.0)));
-  col = addLight(col, uColorA * halo(r, R) * smoothstep(R, R + 0.05, r) * (0.06 + 0.25 * uGlow + 0.3 * uLevel));
+  col = addLight(col, uColorA * halo(r, R) * smoothstep(R, R + 0.05, r) * (0.06 + 0.25 * uGlow + 0.65 * uLevel));
   col = addLight(col, uColorC * thinkArc(p, R + 0.04));
   col = addLight(col, uColorA * transRing(r, R));
   return col;

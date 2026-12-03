@@ -16,7 +16,7 @@ float rsWisp(vec3 q, float f){
 vec4 orb(vec2 p){
   float t = uTime;
   float r = length(p);
-  float R = 0.4 + 0.02 * uBass;
+  float R = 0.4 + 0.05 * uBass;
   vec3 acc = vec3(0.0);
   // dot field behind
   vec2 dp = p + vec2(0.0, 0.03 * sin(p.x * 6.0 + t) + 0.02 * sin(p.y * 9.0 - t * 1.3));
@@ -35,9 +35,9 @@ vec4 orb(vec2 p){
     vec3 c = mix(uColorA * 0.12, uColorA * 0.25, 1.0 - rr);
     // warm core sits a little low
     float core = exp(-length(p / R - vec2(0.0, -0.1)) * 3.5);
-    c += uColorB * core * (0.6 + 0.8 * uLevel);
+    c += uColorB * core * (0.6 + 1.5 * uLevel);
     c += mix(uColorC, uColorA, 0.3) * w1 * (0.5 + 0.5 * n.z) * 0.8;
-    c += mix(uColorC, uColorB, 0.4) * w2 * (0.4 + 0.6 * core) * (0.6 + 0.6 * uLevel);
+    c += mix(uColorC, uColorB, 0.4) * w2 * (0.4 + 0.6 * core) * (0.6 + 1.2 * uLevel);
     // glass
     float fres = pow(rr, 5.0);
     c += uColorA * fres * 1.2 + uColorC * smoothstep(0.985, 1.0, rr) * 0.6;
@@ -45,7 +45,7 @@ vec4 orb(vec2 p){
     acc = mix(acc, c, body);
   }
   vec4 col = vec4(acc, max(body * 0.92, clamp(lum(acc), 0.0, 1.0)));
-  col = addLight(col, uColorA * halo(r, R) * smoothstep(R, R + 0.04, r) * (0.1 + 0.35 * uGlow + 0.3 * uLevel));
+  col = addLight(col, uColorA * halo(r, R) * smoothstep(R, R + 0.04, r) * (0.1 + 0.35 * uGlow + 0.65 * uLevel));
   col = addLight(col, uColorC * thinkArc(p, R + 0.05));
   col = addLight(col, uColorA * transRing(r, R));
   return col;

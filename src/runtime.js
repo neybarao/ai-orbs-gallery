@@ -666,6 +666,8 @@ void main(){
       this.floor = 0.06;
       this.gain = 2.6;
       this.features = { active: false, level: 0, bass: 0, mid: 0, high: 0 };
+      this.noise = null; // adaptive noise floor per band (live inputs only)
+      this.onended = null; // called when a live input stops on its own (mic unplugged, permission revoked)
     }
     async _ensure() {
       if (!this.ctx) {
@@ -683,7 +685,7 @@ void main(){
       if (this.node) { try { this.node.disconnect(); } catch (e) { /* noop */ } }
       if (this.stream && this._ownsStream) this.stream.getTracks().forEach((t) => t.stop());
       if (this.mediaEl && this._ownsMedia) { this.mediaEl.pause(); }
-      this.node = null; this.stream = null; this.mediaEl = null;
+      this.node = null; this.stream = null; this.mediaEl = null; this.noise = null;
       this.active = false; this.mode = 'none'; this.features.active = false;
     }
     async connectStream(stream, own = false, mode = 'stream') {
@@ -694,9 +696,19 @@ void main(){
       this.node = this.ctx.createMediaStreamSource(stream);
       this.node.connect(this.analyser);
       this.active = true; this.mode = mode;
+      this.noise = { level: this.floor, bass: this.floor, mid: this.floor, high: this.floor, warm: 0 };
+      stream.getAudioTracks().forEach((t) => t.addEventListener('ended', () => {
+        if (this.stream !== stream) return;
+        this.disconnect();
+        if (this.onended) this.onended(mode);
+      }));
     }
     async useMicrophone() {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      if (!root.isSecureContext) throw new Error('The microphone needs HTTPS (or localhost).');
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('Microphone capture is not supported in this browser.');
+      // create/resume the AudioContext inside the user gesture (iOS Safari keeps it muted otherwise)
+      await this._ensure();
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
       await this.connectStream(stream, true, 'mic');
     }
     /** Desktop Chromium: share a tab/screen with "share audio" ticked. */
@@ -744,13 +756,27 @@ void main(){
         for (let i = a; i <= b; i++) s += this.freq[i];
         return s / ((b - a + 1) * 255);
       };
-      const norm = (v) => clamp01((v - this.floor) * this.gain);
+      // Live inputs (mic, system, stream) learn the room's noise floor: it drops fast to quiet
+      // moments and rises slowly, so steady background hum is ignored and only the voice moves the orb.
+      // Media files keep the fixed floor (music would otherwise teach the floor to ignore itself).
+      const nz = this.noise;
+      if (nz) nz.warm += dt || 0.016;
+      const rise = nz && nz.warm < 1.2 ? 2.5 : 0.08;
+      const norm = (key, v) => {
+        let fl = this.floor;
+        if (nz) {
+          const r = Math.min(1, (dt || 0.016) * (v < nz[key] ? 4 : rise));
+          nz[key] += (v - nz[key]) * r;
+          fl = Math.max(0.02, nz[key]) + 0.025;
+        }
+        return clamp01((v - fl) * this.gain);
+      };
       const k = (cur, next) => cur + (next - cur) * (next > cur ? 0.6 : 0.15);
       f.active = true;
-      f.level = k(f.level, norm(band(85, 3500)));
-      f.bass = k(f.bass, norm(band(30, 250)));
-      f.mid = k(f.mid, norm(band(250, 2000)));
-      f.high = k(f.high, norm(band(2000, 8000)));
+      f.level = k(f.level, norm('level', band(85, 3500)));
+      f.bass = k(f.bass, norm('bass', band(30, 250)));
+      f.mid = k(f.mid, norm('mid', band(250, 2000)));
+      f.high = k(f.high, norm('high', band(2000, 8000)));
       return f;
     }
   }

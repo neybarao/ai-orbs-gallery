@@ -13,7 +13,7 @@ vec4 orb(vec2 p){
   float r = length(p);
   float a = atan(p.y, p.x);
   vec2 cs = vec2(cos(a), sin(a));
-  float R = 0.46 + 0.015 * uBass;
+  float R = 0.46 + 0.04 * uBass;
   vec3 acc = vec3(0.0);
   // dust: denser toward a slowly orbiting side, and toward the rim
   float side = 0.5 + 0.5 * dot(cs, vec2(cos(t * 0.35 - 2.4), sin(t * 0.35 - 2.4)));
@@ -39,19 +39,19 @@ vec4 orb(vec2 p){
   // electric rim
   float n1 = noise3(vec3(cs * 4.0, t * 1.6));
   float n2 = noise3(vec3(cs * 11.0, t * 3.2 + 5.0));
-  float rr = R + (n1 - 0.5) * 0.02 + (n2 - 0.5) * (0.012 + 0.02 * uLevel);
+  float rr = R + (n1 - 0.5) * 0.02 + (n2 - 0.5) * (0.012 + 0.05 * uLevel);
   float d = abs(r - rr);
   acc += uColorC * smoothstep(0.006, 0.0, d) * 1.2;
-  acc += uColorA * exp(-d * (60.0 - 25.0 * uGlow)) * (1.0 + 0.6 * uLevel);
+  acc += uColorA * exp(-d * (60.0 - 25.0 * uGlow)) * (1.0 + 1.2 * uLevel);
   // flames licking outward
   float fl = fbm3(vec3(cs * 3.0, t * 1.2)) ;
-  float flame = smoothstep(0.08 * fl + 0.01 + 0.03 * uLevel, 0.0, r - rr) * step(rr, r);
+  float flame = smoothstep(0.08 * fl + 0.01 + 0.08 * uLevel, 0.0, r - rr) * step(rr, r);
   acc += uColorA * flame * (0.5 + 0.6 * fl);
   // filaments: thin cracks hugging the rim
   float crack = abs(sin(a * 25.0 + fbm3(vec3(cs * 5.0, t)) * 18.0));
   acc += mix(uColorA, uColorB, 0.4) * exp(-crack * 14.0) * exp(-d * 45.0) * 0.7;
   vec4 col = glow(acc);
-  col = addLight(col, uColorA * halo(r, R) * smoothstep(R, R + 0.05, r) * (0.1 + 0.3 * uGlow + 0.3 * uLevel));
+  col = addLight(col, uColorA * halo(r, R) * smoothstep(R, R + 0.05, r) * (0.1 + 0.3 * uGlow + 0.65 * uLevel));
   col = addLight(col, uColorC * thinkArc(p, R + 0.03));
   col = addLight(col, uColorA * transRing(r, R));
   return col;

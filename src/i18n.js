@@ -16,7 +16,7 @@ export const STRINGS = {
     colors: { colorA: 'Main', colorB: 'Depth', colorC: 'Light' },
     open: 'Open', original: 'Original', palette: 'Palette', unsupported: 'Unsupported',
     noWebgl: 'WebGL2 is not available in this browser.',
-    permissionDenied: 'Permission denied.', audioFailed: 'Could not start audio.', playing: 'Playing',
+    permissionDenied: 'Permission denied.', micDenied: 'Microphone permission denied. Allow it in the browser settings.', micOn: 'Listening. Talk and the orbs react.', micEnded: 'Microphone disconnected.', noMic: 'No microphone found.', micBusy: 'The microphone is in use by another app.', audioFailed: 'Could not start audio.', playing: 'Playing',
     snippetCopied: 'Snippet copied', configCopied: 'Config copied', clipboardBlocked: 'Clipboard blocked — select the text manually.',
     videoReady: 'Video ready', recordFailed: 'Recording failed',
     orbs: {},
@@ -37,7 +37,7 @@ export const STRINGS = {
     colors: { colorA: 'Principal', colorB: 'Profundidade', colorC: 'Luz' },
     open: 'Abrir', original: 'Original', palette: 'Paleta', unsupported: 'Sem suporte',
     noWebgl: 'WebGL2 não está disponível neste navegador.',
-    permissionDenied: 'Permissão negada.', audioFailed: 'Não foi possível iniciar o áudio.', playing: 'Tocando',
+    permissionDenied: 'Permissão negada.', micDenied: 'Permissão do microfone negada. Libere nas configurações do navegador.', micOn: 'Ouvindo. Fale e os orbs reagem.', micEnded: 'Microfone desconectado.', noMic: 'Nenhum microfone encontrado.', micBusy: 'O microfone está em uso por outro app.', audioFailed: 'Não foi possível iniciar o áudio.', playing: 'Tocando',
     snippetCopied: 'Snippet copiado', configCopied: 'Config copiada', clipboardBlocked: 'Área de transferência bloqueada. Selecione o texto manualmente.',
     videoReady: 'Vídeo pronto', recordFailed: 'Falha na gravação',
     orbs: {
