@@ -36,6 +36,9 @@ button { cursor: pointer; }
 .seg button { border: 0; background: transparent; padding: 6px 12px; border-radius: 999px; color: var(--muted); font-size: 13px; }
 .seg button.on { background: var(--line-2); color: var(--text); }
 .seg button[hidden] { display: none; }
+body.listening #sourceSeg [data-src="mic"]::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: #ff4a5a; vertical-align: middle; animation: micPulse 1.2s ease-in-out infinite; }
+@keyframes micPulse { 50% { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) { body.listening #sourceSeg [data-src="mic"]::before { animation: none; } }
 .seg.small button { padding: 4px 10px; font-size: 12px; }
 
 .meter { width: 44px; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }

@@ -59,12 +59,19 @@ let source = 'sim';
 const sysBtn = $('[data-src="system"]');
 if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia || /Mobi|Android/i.test(navigator.userAgent)) sysBtn.hidden = true;
 
+// resting state: with a live source the orbs listen ('auto' → speak while you talk), otherwise idle
+const restState = () => (source === 'sim' ? 'idle' : 'auto');
+
 function setSourceUI(src) {
   source = src;
   $$('#sourceSeg button').forEach((b) => { const on = b.dataset.src === src; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
+  document.body.classList.toggle('listening', src === 'mic');
   // when listening live, grid orbs respond to your voice automatically
-  for (const c of cards) if (!c.hover) c.inst.setState(src === 'sim' ? 'idle' : 'auto');
+  for (const c of cards) if (!c.hover) c.inst.setState(restState());
+  // the open orb follows too, unless the user picked a state by hand
+  if (current && (current.inst.state === 'idle' || current.inst.state === 'auto')) setDetailState(restState());
 }
+audio.onended = () => { setSourceUI('sim'); toast(t('micEnded')); };
 async function chooseSource(src) {
   try {
     if (src === 'sim') audio.disconnect();
@@ -72,8 +79,13 @@ async function chooseSource(src) {
     else if (src === 'system') await audio.useSystemAudio();
     else if (src === 'file') { $('#fileInput').click(); return; }
     setSourceUI(src);
+    if (src === 'mic') toast(t('micOn'));
   } catch (e) {
-    toast(e.name === 'NotAllowedError' ? t('permissionDenied') : e.message || t('audioFailed'));
+    const msg = e.name === 'NotAllowedError' ? t(src === 'mic' ? 'micDenied' : 'permissionDenied')
+      : e.name === 'NotFoundError' || e.name === 'OverconstrainedError' ? t('noMic')
+      : e.name === 'NotReadableError' ? t('micBusy')
+      : e.message || t('audioFailed');
+    toast(msg);
   }
 }
 $$('#sourceSeg button').forEach((b) => b.addEventListener('click', () => chooseSource(b.dataset.src)));
@@ -101,7 +113,7 @@ const cards = ORBS.map((def, i) => {
   card.inst.sm.intro = 0;
   card.inst.lightOverride = false; // grid is dark
   el.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') { card.hover = true; card.inst.setState('speaking'); } });
-  el.addEventListener('pointerleave', () => { if (card.hover) { card.hover = false; card.inst.setState(source === 'sim' ? 'idle' : 'auto'); } });
+  el.addEventListener('pointerleave', () => { if (card.hover) { card.hover = false; card.inst.setState(restState()); } });
   el.addEventListener('click', () => openDetail(card));
   return card;
 });
@@ -157,7 +169,7 @@ function openDetail(card) {
   $('#dTitle').textContent = card.def.name;
   $('#dDesc').textContent = orbText(card.def).description;
   setDetailState('intro');
-  setTimeout(() => { if (current && current.inst.state === 'intro') setDetailState('idle'); }, (current.inst.config.introDuration || 1.8) * 1000 + 200);
+  setTimeout(() => { if (current && current.inst.state === 'intro') setDetailState(restState()); }, (current.inst.config.introDuration || 1.8) * 1000 + 200);
   buildControls();
   renderCode();
   refreshFormats();
