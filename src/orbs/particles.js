@@ -5,9 +5,12 @@ export default {
   id: 'particles',
   name: 'Stardust',
   description: '3D particle sphere whose dust migrates between shifting poles.',
+  category: 'particles',
   tags: ['particles', '3d'],
   defaults: { colorA: '#cfd3d8', colorB: '#4a4f57', colorC: '#ffffff', glow: 0.4, detail: 0.6 },
   labels: { detail: 'Particle density' },
+  fit: 1.1,
+  ink: true, // light theme: the light is redrawn as ink
   // background pass: faint core haze + state effects (particles are drawn on top)
   frag: /* glsl */ `
 vec4 orb(vec2 p){
@@ -21,7 +24,7 @@ vec4 orb(vec2 p){
   return col;
 }`,
   points: {
-    count: 14000,
+    count: 11000,
     vert: /* glsl */ `
 vec3 hdir(float s){
   float u = hash11(s) * 2.0 - 1.0;
@@ -93,7 +96,7 @@ void particle(int id, out vec3 pos, out float size, out vec4 col){
   float bright = outer ? (0.45 + 0.4 * tw) * (1.0 - 0.45 * smoothstep(1.2, 2.0, rad / R)) : (0.55 + 0.45 * tw);
   bright *= mix(0.3, 1.0, depth) * (0.85 + 0.6 * uLevel);
   bright *= settled ? 0.6 : (0.9 + 0.6 * fan);
-  size = (outer ? mix(0.006, 0.015, h2) : mix(0.006, 0.011, h2)) * keep;
+  size = (outer ? mix(0.007, 0.019, h2 * h2) : mix(0.008, 0.015, h2)) * keep;
   vec3 c = mix(uColorA, uColorC, h2 * h2);
   col = vec4(c * bright, bright) * keep;
 }`,

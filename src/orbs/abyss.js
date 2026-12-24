@@ -4,6 +4,7 @@ export default {
   id: 'abyss',
   name: 'Abyss',
   description: 'Tumbling liquid blob with thin electric rims and see-through folds.',
+  category: 'solid',
   tags: ['raymarch', 'liquid'],
   defaults: { colorA: '#3cc8ff', colorB: '#0a4f8a', colorC: '#d8f6ff', glow: 0.6, detail: 0.5 },
   labels: { detail: 'Lumpiness' },
@@ -29,7 +30,7 @@ vec3 abyssShade(vec3 q, vec3 n, vec3 rd, float back){
   float rim = pow(1.0 - ndv, 6.0) * 2.4 + pow(1.0 - ndv, 2.0) * 0.12;
   vec3 oq = abyssRot * q;
   vec3 sq = oq * 2.6 + vec3(0.0, uTime * 0.12, 0.0);
-  float m = fbm3(sq + fbm3(sq * 1.4 + uTime * 0.08) * 1.6);
+  float m = fbm3(sq + (0.62 * noise3(sq * 1.4 + uTime * 0.08) + 0.32 * noise3(sq * 2.9 - uTime * 0.05)) * 1.6);
   float streak = pow(1.0 - abs(sin(m * 9.0)), 16.0) * smoothstep(0.2, 0.8, 1.0 - ndv);
   vec3 L = normalize(vec3(0.5, 0.6, 0.6));
   float spec = pow(max(dot(reflect(rd, n), L), 0.0), 30.0);
@@ -52,18 +53,20 @@ vec4 orb(vec2 p){
   vec4 col = vec4(0.0);
   float bb = dot(ro, rd);
   float h = bb * bb - (dot(ro, ro) - 0.95);
-  float md = 1e3; bool hit = false; float tt = 0.0, tmax = 0.0;
+  float md = 1e3; bool hit = false; float tm = 0.0, tt = 0.0, tmax = 0.0;
   if (h > 0.0) {
     tt = -bb - sqrt(h); tmax = -bb + sqrt(h);
     for (int i = 0; i < 60; i++) {
       float d = abyssMap(ro + rd * tt);
-      md = min(md, d);
+      if (d < md) { md = d; tm = tt; }
       if (d < 0.0015) { hit = true; break; }
       tt += d * 0.8;
       if (tt > tmax) break;
     }
   }
-  if (hit) {
+  float cov = hit ? 1.0 : (h > 0.0 ? smoothstep(PX * 1.4, 0.0, md) : 0.0);
+  if (cov > 0.0) {
+    if (!hit) tt = tm;
     vec3 q = ro + rd * tt;
     vec3 c = abyssShade(q, abyssNormal(q), rd, 0.0);
     // march through the blob to the back surface: its rim lines show through
@@ -75,8 +78,14 @@ vec4 orb(vec2 p){
     }
     vec3 q2 = ro + rd * t2;
     c += abyssShade(q2, abyssNormal(q2), rd, 1.0);
-    col = vec4(c, 1.0);
-  } else {
+    // glossy body: a cool gradient and a window reflection keep it from going flat black
+    vec3 n0 = abyssNormal(q);
+    vec3 rf = reflect(rd, n0);
+    c += uColorB * (0.05 + 0.2 * pow(0.5 + 0.5 * n0.y, 2.0));
+    c += uColorC * smoothstep(0.5, 0.95, dot(rf, normalize(vec3(-0.4, 0.75, 0.5)))) * 0.16;
+    col = vec4(min(c, vec3(1.0)), 1.0) * cov;
+  }
+  if (!hit) {
     col = addLight(col, uColorA * exp(-md * 70.0) * 0.9 + uColorC * exp(-md * 400.0) * 0.6);
   }
   col = addLight(col, uColorB * halo(r, R0) * smoothstep(R0 * 0.85, R0 * 1.1, r) * (0.15 + 0.35 * uGlow + 0.5 * uLevel));

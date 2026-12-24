@@ -4,9 +4,12 @@ export default {
   id: 'fiber',
   name: 'Fiber',
   description: 'Comet strands racing around a sphere, bunching into bright polar caps.',
+  category: 'particles',
   tags: ['particles', 'lines'],
   defaults: { colorA: '#cfd4da', colorB: '#3a3e44', colorC: '#ffffff', glow: 0.4, detail: 0.6 },
   labels: { detail: 'Strand count' },
+  fit: 1.2,
+  ink: true, // light theme: the light is redrawn as ink
   frag: /* glsl */ `
 vec4 orb(vec2 p){
   float r = length(p);

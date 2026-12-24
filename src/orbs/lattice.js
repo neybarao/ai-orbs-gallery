@@ -1,13 +1,15 @@
-// Ref: glossy chromatic rim (white core, cyan outside, magenta inside) around a globe of fine
-// neon lines. The lines cycle: a dense flowing sheet of strands, thinning to a few curved
-// meridians, then just the rim, then parallels and a crossing grid growing back line by line.
+// Glossy chromatic rim (white core, cyan outside, magenta inside) around a globe woven from two
+// families of fine neon strands that breathe in turns, with light running along them.
 export default {
   id: 'lattice',
   name: 'Lattice',
-  description: 'Chromatic rim around neon strands that flow, thin out to nothing and grow back.',
+  description: 'Chromatic rim around two families of neon strands that weave through each other.',
+  category: 'lines',
   tags: ['lines', 'neon'],
   defaults: { colorA: '#38f0d2', colorB: '#7b4dff', colorC: '#ffffff', glow: 0.5, detail: 0.5 },
   labels: { detail: 'Line count' },
+  fit: 1.25,
+  ink: true, // light theme: the light is redrawn as ink
   frag: /* glsl */ `
 vec3 ltFam(vec3 n, vec3 ax, vec3 refv, float N, float dens, float bc, float bunch, float seed, vec3 c1, vec3 c2){
   float t = uTime;
@@ -23,26 +25,24 @@ vec3 ltFam(vec3 n, vec3 ax, vec3 refv, float N, float dens, float bc, float bunc
   float id = floor(x + 0.5);
   float vis = smoothstep(0.0, 0.12, dens - hash11(id * 1.37 + seed));
   float fw = max(fwidth(x), 1e-4);
-  float line = 1.0 - smoothstep(fw * 0.5, fw * 1.5, abs(x - id));
-  // sparse lines break into dots
-  float dots = mix(1.0, step(0.45, fract(lon * 30.0)), smoothstep(0.5, 0.15, dens));
+  float line = 1.0 - smoothstep(max(fw * 0.4, 0.05), max(fw * 1.6, 0.11), abs(x - id));
+  // each strand carries a light that travels along it
+  float run = 0.45 + 0.55 * pow(0.5 + 0.5 * sin(lon - t * (0.8 + 0.6 * hash11(id)) + id * 1.9), 2.0);
+  float soft = exp(-abs(x - id) * 5.0) * 0.22;
   vec3 c = mix(c1, c2, 0.5 + 0.5 * sin(lon * 1.5 + id * 0.35 + t * 0.4));
-  return c * line * vis * dots;
+  return mix(c, uColorC, line * run * 0.35) * (line + soft) * vis * run * 1.35;
 }
 vec4 orb(vec2 p){
   float t = uTime;
   float r = length(p);
   float R = 0.42 + 0.015 * uBass;
-  float N = floor(mix(28.0, 56.0, uDetail));
-  // 10 s cycle: flowing sheet -> thins out -> rim only -> parallels grow -> grid -> sheet
-  float c = fract(t / 10.0);
-  float densA = clamp(1.0 - smoothstep(0.15, 0.42, c) + smoothstep(0.65, 0.85, c), 0.0, 1.0);
-  float densB = smoothstep(0.2, 0.3, c) * (1.0 - smoothstep(0.36, 0.45, c)) * 0.35
-              + smoothstep(0.55, 0.68, c) * (1.0 - smoothstep(0.88, 1.0, c));
-  float floorD = 0.55 * uSpeak + 0.4 * uLevel + 0.3 * uThink;
-  densA = max(densA, floorD);
-  densB = max(densB, floorD * 0.8);
-  float bunchA = clamp(1.0 - smoothstep(0.08, 0.25, c) + smoothstep(0.85, 1.0, c), 0.0, 1.0) * (0.8 + 0.3 * uLevel);
+  float N = floor(mix(18.0, 40.0, uDetail));
+  // the two families breathe in turns, so the weave keeps changing but never empties
+  float br = 0.5 + 0.5 * sin(t * 0.5);
+  float act = 0.35 * uSpeak + 0.5 * uLevel + 0.25 * uThink;
+  float densA = clamp(0.62 + 0.38 * br + act, 0.0, 1.0);
+  float densB = clamp(0.62 - 0.42 * br + act, 0.0, 1.0);
+  float bunchA = 0.35 + 0.65 * br + 0.3 * uLevel;
   vec3 axA = normalize(vec3(0.5 * sin(t * 0.21), 1.0, 0.4 * cos(t * 0.17)));
   vec3 axB = normalize(vec3(1.0, 0.35 * sin(t * 0.23), 0.45 + 0.2 * cos(t * 0.19)));
   vec3 blue = mix(uColorB, vec3(0.2, 0.3, 1.0), 0.5);

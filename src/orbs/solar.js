@@ -4,9 +4,11 @@ export default {
   id: 'solar',
   name: 'Solar Mesh',
   description: 'Braided fiery rim, writhing wire folds and twinkling star sparks.',
+  category: 'lines',
   tags: ['mesh', 'particles'],
   defaults: { colorA: '#ff4a12', colorB: '#7a0a00', colorC: '#ffd27a', glow: 0.65, detail: 0.5 },
   labels: { detail: 'Fold density' },
+  ink: true, // light theme: the light is redrawn as ink
   frag: /* glsl */ `
 float solarIso(vec3 q, float k){ return exp(-abs(noise3(q) - 0.5) * k); }
 vec4 orb(vec2 p){

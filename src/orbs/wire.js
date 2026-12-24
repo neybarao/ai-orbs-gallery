@@ -4,9 +4,11 @@ export default {
   id: 'wire',
   name: 'Wire Shell',
   description: 'Mirror-symmetric membrane with flowing horizontal creases.',
+  category: 'lines',
   tags: ['mesh', 'membrane'],
   defaults: { colorA: '#e8eef5', colorB: '#3b4250', colorC: '#ffffff', glow: 0.3, detail: 0.5 },
   labels: { detail: 'Crease density' },
+  ink: true, // light theme: the light is redrawn as ink
   frag: /* glsl */ `
 vec4 orb(vec2 p){
   float t = uTime * 1.2;

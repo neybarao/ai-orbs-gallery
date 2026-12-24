@@ -4,9 +4,11 @@ export default {
   id: 'marble',
   name: 'Marble',
   description: 'Frosted milky marble with a soft colour ribbon twisting inside.',
+  category: 'glass',
   tags: ['soft', 'light'],
   defaults: { colorA: '#3d6bff', colorB: '#c56cff', colorC: '#f5f1fb', glow: 0.35, detail: 0.4 },
   labels: { detail: 'Sharpness' },
+  fit: 1.3,
   frag: /* glsl */ `
 vec4 orb(vec2 p){
   float t = uTime;

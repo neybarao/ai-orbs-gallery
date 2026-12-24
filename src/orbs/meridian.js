@@ -26,7 +26,7 @@ float lvHigh(){ return uHigh + 0.7 * calmK(); }
 #define uBass (lvBass())
 #define uMid (lvMid())
 #define uHigh (lvHigh())
-#define uGray 0.0
+#define uGray uError
 #define uIntroOn (uIntro < 0.999 ? 1.0 : 0.0)
 #define uIntroT (uIntro * 1.4)
 out vec3 vColor;
@@ -100,7 +100,7 @@ void main(){
   }
 
   float d = 3.6;
-  gl_Position = vec4(p.x * uFit.x * d, p.y * uFit.y * d, 0.0, d - p.z);
+  gl_Position = shaken(vec4(p.x * uFit.x * d, p.y * uFit.y * d, 0.0, d - p.z));
 
   float rim = mix(1.0 - abs(nrm.z), 1.0 - abs(tn.z), m);
   rim *= 1.0 - 0.3 * sin(3.1415926 * m);
@@ -139,9 +139,11 @@ export default {
   id: 'meridian',
   name: 'Dots',
   description: 'Sphere of tiny dots in meridian strands that fly into a rope-like ring while thinking. Glows in dark, inks in light.',
+  category: 'particles',
   tags: ['particles', '3d', 'themed'],
   defaults: { colorA: '#4d8fff', colorB: '#ff5c33', colorC: '#fff0e6', glow: 0.5, detail: 0.4 },
   labels: { detail: 'Dot size' },
+  fit: 1.2,
   geometry: {
     primitive: 'points',
     grids: [{ nu: 140, nv: 110, kind: 0, cells: true }],

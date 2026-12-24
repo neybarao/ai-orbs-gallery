@@ -14,7 +14,7 @@
 export function orbRuntimeFactory(root) {
   'use strict';
 
-  const STATES = ['intro', 'idle', 'speaking', 'transition', 'thinking', 'auto'];
+  const STATES = ['intro', 'idle', 'listening', 'thinking', 'speaking', 'transition', 'error', 'auto'];
 
   const DEFAULT_CONFIG = {
     colorA: '#2fd4ff',
@@ -47,6 +47,22 @@ uniform vec3  uColorA, uColorB, uColorC;
 uniform float uGlow, uDetail, uScale;
 uniform vec4  uBg;
 uniform float uClock, uRot, uSpin, uFlow, uMorph, uSpeakE, uHue, uLight, uPass;
+uniform float uListen, uError, uShake;
+uniform vec3  uInk, uErrTint;
+// Error drains the colour: to grey, or to an alert tint when the palette is already grey.
+vec3 drain(vec3 c){ return mix(c, dot(c, vec3(0.299, 0.587, 0.114)) * 1.2 * uErrTint, uError); }
+// Light theme: glow can't brighten a white page, so emitted light is re-read as ink. The hue is kept
+// (deepened where it would wash out) and white light turns into uInk, a deep shade of the main colour.
+vec3 inkHue(vec3 e){
+  float m = max(max(e.r, e.g), e.b);
+  vec3 h = e / max(m, 1e-4);
+  float mn = min(min(h.r, h.g), h.b);
+  vec3 pure = (h - mn) / max(1.0 - mn, 1e-3);
+  pure *= mix(1.0, 0.6, smoothstep(0.3, 0.95, dot(pure, vec3(0.2126, 0.7152, 0.0722))));
+  return mix(uInk, pure * 0.95, smoothstep(0.12, 0.6, 1.0 - mn));
+}
+float inkCover(float m){ return 1.0 - exp(-pow(max(m, 0.0), 1.25) * 2.4); }
+vec4 toInk(vec3 e){ float k = inkCover(max(max(e.r, e.g), e.b)); return vec4(inkHue(e) * k, k); }
 out vec4 fragColor;
 float PX; // size of one pixel in orb space (set in main)
 
@@ -69,25 +85,56 @@ float fbm3(vec3 p){
 float lum(vec3 c){ return max(max(c.r, c.g), c.b); }
 // premultiplied helpers
 vec4 glow(vec3 c){ return vec4(c, clamp(lum(c), 0.0, 1.0)); }
-vec4 addLight(vec4 base, vec3 g){ base.rgb += g; base.a = max(base.a, clamp(lum(g), 0.0, 1.0)); return base; }
+vec4 addLight(vec4 base, vec3 g){
+#ifndef INK
+  // solid orbs on a light page: halos and rings become a soft tint behind the body
+  if (uLight > 0.5) { float k = clamp(lum(g) * 0.8, 0.0, 1.0); return base + vec4(inkHue(g) * k, k) * (1.0 - base.a); }
+#endif
+  base.rgb += g; base.a = max(base.a, clamp(lum(g), 0.0, 1.0)); return base;
+}
+// light theme for glass bodies: pale tinted glass, with the light inside read as pigment
+vec3 paleGlass(vec3 e, vec3 tint){ return mix(mix(vec3(1.0), tint, 0.14), inkHue(e), inkCover(lum(e)) * 0.92); }
 // shared state effects
-float transRing(float r, float R){ float ph = fract(uTime * 0.45); return uTrans * (1.0 - ph) * exp(-abs(r - (R + ph * 0.55)) * 36.0); }
-float thinkArc(vec2 p, float R){ float a = atan(p.y, p.x); return uThink * pow(max(cos(a - uTime * 2.2), 0.0), 8.0) * exp(-abs(length(p) - R) * 55.0); }
+// transition: a ring travels outward. listening: rings are drawn inward, stronger with the voice.
+float transRing(float r, float R){
+  float ph = fract(uTime * 0.45);
+  float v = uTrans * (1.0 - ph) * exp(-abs(r - (R + ph * 0.55)) * 36.0);
+  if (uListen > 0.01) for (int i = 0; i < 2; i++) {
+    float k = fract(uClock * 0.42 + float(i) * 0.5);
+    v += uListen * k * smoothstep(1.0, 0.85, k) * (0.22 + 0.9 * uLevel) * exp(-abs(r - (R + 0.02 + (1.0 - k) * 0.26)) * 110.0);
+  }
+  return v;
+}
+// thinking: a comet circling the orb, its tail fading behind it
+float thinkArc(vec2 p, float R){
+  if (uThink < 0.01) return 0.0;
+  float k = fract((atan(p.y, p.x) - uClock * 2.6) / 6.2831853);
+  return uThink * (pow(k, 5.0) * smoothstep(1.0, 0.985, k)) * exp(-abs(length(p) - R) * mix(150.0, 70.0, k));
+}
 float halo(float r, float R){ return exp(-max(r - R, 0.0) * (14.0 - 8.0 * uGlow)); }
-float easeOutBack(float x){ float c1 = 1.70158; float c3 = c1 + 1.0; return 1.0 + c3 * pow(x - 1.0, 3.0) + c1 * pow(x - 1.0, 2.0); }
+float easeOutBack(float x){ float k = x - 1.0; return 1.0 + k * k * (2.70158 * k + 1.70158); } // no pow(): undefined for negative bases
 `;
 
   const FRAG_TAIL = `
 void main(){
   vec2 p = (gl_FragCoord.xy * 2.0 - uRes) / min(uRes.x, uRes.y);
-  float edgeFade = 1.0 - smoothstep(0.8, 1.0, length(p));
+  float r0 = dot(p, p);
+  if (r0 >= 1.0) { fragColor = uBg; return; } // nothing is ever drawn out here
+  float edgeFade = 1.0 - smoothstep(0.7, 1.0, sqrt(r0));
   float ip = clamp(uIntro, 0.0, 1.0);
   float s = max(mix(0.02, 1.0, easeOutBack(ip)) * uScale, 1e-3);
+  p.x -= uShake;
   p /= s;
   PX = 2.0 / (min(uRes.x, uRes.y) * s);
   vec4 c = orb(p);
-  c *= smoothstep(0.0, 0.55, ip);
-  c = clamp(c * edgeFade, 0.0, 1.0);
+  c.rgb = drain(c.rgb);
+#ifdef INK
+  if (uLight > 0.5) c = toInk(c.rgb);
+#else
+  c.rgb *= 1.0 - 0.3 * uError * uLight; // pale bodies would vanish into the page once grey
+#endif
+  c *= smoothstep(0.0, 0.55, ip) * edgeFade;
+  c = clamp(c, 0.0, 1.0);
   fragColor = c + uBg * (1.0 - c.a);
 }`;
 
@@ -101,8 +148,16 @@ ${UNI_DECL}
 out vec4 vColor;
 #define PI 3.14159265359
 float hash11(float n){ return fract(sin(n) * 43758.5453123); }
+float hash31(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float noise3(vec3 x){
+  vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(hash31(i + vec3(0,0,0)), hash31(i + vec3(1,0,0)), f.x),
+                 mix(hash31(i + vec3(0,1,0)), hash31(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(hash31(i + vec3(0,0,1)), hash31(i + vec3(1,0,1)), f.x),
+                 mix(hash31(i + vec3(0,1,1)), hash31(i + vec3(1,1,1)), f.x), f.y), f.z);
+}
 mat2 rot(float a){ float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
-float easeOutBack(float x){ float c1 = 1.70158; float c3 = c1 + 1.0; return 1.0 + c3 * pow(x - 1.0, 3.0) + c1 * pow(x - 1.0, 2.0); }
+float easeOutBack(float x){ float k = x - 1.0; return 1.0 + k * k * (2.70158 * k + 1.70158); } // no pow(): undefined for negative bases
 `;
   const POINTS_VERT_TAIL = `
 void main(){
@@ -113,10 +168,13 @@ void main(){
   float persp = 2.4 / max(2.4 - pos.z, 0.3);
   float m = min(uRes.x, uRes.y);
   vec2 sp = pos.xy * persp * s;
-  gl_Position = vec4(sp * m / uRes, 0.0, 1.0);
+  gl_Position = vec4((sp + vec2(uShake, 0.0)) * m / uRes, 0.0, 1.0);
   float px = size * persp * s * m * 0.5;
   gl_PointSize = clamp(px, 1.0, 64.0);
-  vColor = col * smoothstep(0.0, 0.55, ip) * clamp(px / 1.5, 0.12, 1.0) * (1.0 - smoothstep(0.8, 1.0, length(sp)));
+  col.rgb = drain(col.rgb);
+  if (uLight > 0.5) { float k = min(1.0, 1.5 * max(max(col.r, col.g), col.b)); col = vec4(inkHue(col.rgb) * k, k); }
+  vColor = col * smoothstep(0.0, 0.55, ip) * clamp(px / 1.5, 0.12, 1.0) * (1.0 - smoothstep(0.7, 1.0, length(sp)));
+  if (vColor.a + vColor.r + vColor.g + vColor.b < 0.004) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); // hidden: skip rasterising
 }`;
   const POINTS_FRAG = `#version 300 es
 precision highp float;
@@ -145,6 +203,7 @@ void main(){
 ${UNI_DECL}
 layout(location=0) in vec3 aP;
 const float ORB_R = 0.45; // radius-1 shape → same on-screen size as the other orbs
+vec4 shaken(vec4 c){ c.x += uShake * min(uRes.x, uRes.y) / uRes.x * c.w; return c; } // error jolt
 vec2 orbFit(){ float s = ORB_R * uScale; return uRes.x > uRes.y ? vec2(s * uRes.y / uRes.x, s) : vec2(s, s * uRes.x / uRes.y); }
 `;
   const GEOM_FRAG_HEAD = `#version 300 es
@@ -198,7 +257,8 @@ void main(){
 
   const UNIFORMS = ['uRes', 'uTime', 'uLevel', 'uBass', 'uMid', 'uHigh', 'uIntro', 'uIdle', 'uSpeak',
     'uThink', 'uTrans', 'uColorA', 'uColorB', 'uColorC', 'uGlow', 'uDetail', 'uScale', 'uBg',
-    'uClock', 'uRot', 'uSpin', 'uFlow', 'uMorph', 'uSpeakE', 'uHue', 'uLight', 'uPass'];
+    'uClock', 'uRot', 'uSpin', 'uFlow', 'uMorph', 'uSpeakE', 'uHue', 'uLight', 'uPass',
+    'uListen', 'uError', 'uShake', 'uInk', 'uErrTint'];
 
   // ---------------------------------------------------------------- utils
   const clamp01 = (v) => Math.min(1, Math.max(0, v));
@@ -212,6 +272,13 @@ void main(){
     c = [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
     colorCache.set(hex, c);
     return c;
+  }
+  const sat = (c) => { const m = Math.max(c[0], c[1], c[2]); return m < 0.02 ? 0 : (m - Math.min(c[0], c[1], c[2])) / m; };
+  /** Deep shade of a colour, used for the white-hot parts on a light page. */
+  function inkShade(c) {
+    if (sat(c) < 0.2) return [0.075, 0.08, 0.1];
+    const m = Math.max(c[0], c[1], c[2]), lo = Math.min(c[0], c[1], c[2]);
+    return c.map((v) => ((v - lo * 0.8) / (m - lo * 0.8)) * 0.42);
   }
   function hash1(n) { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }
 
@@ -301,7 +368,8 @@ void main(){
       let p = this.programs.get(key);
       if (p) return p;
       p = {};
-      if (def.frag) Object.assign(p, this._link(VERT, FRAG_HEAD + def.frag + FRAG_TAIL));
+      const head = def.ink ? FRAG_HEAD.replace('precision highp float;', 'precision highp float;\n#define INK 1') : FRAG_HEAD;
+      if (def.frag) Object.assign(p, this._link(VERT, head + def.frag + FRAG_TAIL));
       if (def.points) p.points = this._link(POINTS_VERT_HEAD + def.points.vert + POINTS_VERT_TAIL, POINTS_FRAG);
       if (g) p.geom = this._buildGeometry(g);
       this.programs.set(key, p);
@@ -486,6 +554,11 @@ void main(){
       gl.uniform1f(loc.uHue, u.uHue || 0);
       gl.uniform1f(loc.uLight, u.uLight || 0);
       gl.uniform1f(loc.uPass, 0);
+      gl.uniform1f(loc.uListen, u.uListen || 0);
+      gl.uniform1f(loc.uError, u.uError || 0);
+      gl.uniform1f(loc.uShake, u.uShake || 0);
+      gl.uniform3fv(loc.uInk, u.uInk || [0, 0, 0]);
+      gl.uniform3fv(loc.uErrTint, u.uErrTint || [1, 1, 1]);
     }
 
     draw(def, u, w, h) {
@@ -505,7 +578,7 @@ void main(){
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       if (P.points) {
         gl.enable(gl.BLEND);
-        gl.blendFunc(gl.ONE, gl.ONE);
+        gl.blendFunc(gl.ONE, u.uLight > 0.5 ? gl.ONE_MINUS_SRC_ALPHA : gl.ONE); // light: ink over the page
         gl.useProgram(P.points.prog);
         this._uniforms(P.points.loc, u, w, h);
         gl.drawArrays(gl.POINTS, 0, def.points.count);
@@ -524,7 +597,7 @@ void main(){
     constructor(state) {
       this.state = 'idle';
       this.effective = 'idle';
-      this.w = { idle: 1, speak: 0, think: 0, trans: 0 };
+      this.w = { idle: 1, listen: 0, speak: 0, think: 0, trans: 0, error: 0 };
       this.intro = 1;
       this.autoOn = false;
       this.autoHold = 0;
@@ -535,12 +608,12 @@ void main(){
       this.state = s;
       if (s === 'intro') this.intro = 0;
     }
-    update(dt, level, introDuration) {
+    update(dt, level, introDuration, userVoice) {
       let eff = this.state;
       if (eff === 'auto') {
         if (level > 0.08) { this.autoOn = true; this.autoHold = 0.35; }
         else { this.autoHold -= dt; if (this.autoHold <= 0) this.autoOn = false; }
-        eff = this.autoOn ? 'speaking' : 'idle';
+        eff = this.autoOn ? (userVoice ? 'listening' : 'speaking') : 'idle'; // the mic is the user talking
       }
       if (eff === 'intro') {
         this.intro = Math.min(1, this.intro + dt / Math.max(0.2, introDuration || 1.8));
@@ -550,7 +623,7 @@ void main(){
       }
       this.effective = eff;
       const k = 1 - Math.exp(-dt * 5);
-      const t = { idle: eff === 'idle', speak: eff === 'speaking', think: eff === 'thinking', trans: eff === 'transition' };
+      const t = { idle: eff === 'idle', listen: eff === 'listening', speak: eff === 'speaking', think: eff === 'thinking', trans: eff === 'transition', error: eff === 'error' };
       for (const key in t) this.w[key] += ((t[key] ? 1 : 0) - this.w[key]) * k;
     }
   }
@@ -566,7 +639,8 @@ void main(){
       this.f = { level: 0, bass: 0, mid: 0, high: 0 };
       this.u = {};
       this.clock = 0; this.rot = 0; this.spin = 0; this.flow = 0;
-      this.morphP = this.sm.state === 'thinking' ? 1 : 0;
+      this.morphP = this.sm.state === 'thinking' || this.sm.state === 'error' ? 1 : 0;
+      this.errT = 0;
       this.userTalk = 0;
       this.lightOverride = null; // true/false forces the theme (gallery stage), null = config.theme
     }
@@ -581,6 +655,10 @@ void main(){
       if (host === 'dark') return 0;
       if (!this._mq && root.matchMedia) this._mq = root.matchMedia('(prefers-color-scheme: light)');
       return this._mq && this._mq.matches ? 1 : 0;
+    }
+    _reduced() {
+      if (!this._rm && root.matchMedia) this._rm = root.matchMedia('(prefers-reduced-motion: reduce)');
+      return !!(this._rm && this._rm.matches);
     }
     setState(s) { this.sm.set(s); }
     get state() { return this.sm.state; }
@@ -600,10 +678,12 @@ void main(){
       f.high += (src.high - f.high) * k;
 
       const c = this.config;
-      this.sm.update(dt, f.level, c.introDuration);
+      this.sm.update(dt, f.level, c.introDuration, hasLive && live.user);
       const w = this.sm.w;
-      this.time += dt * c.speed * (1 + 0.35 * w.speak + 1.4 * w.think + 0.7 * w.trans);
-      const gate = (hasLive ? 0.18 : 0) * w.idle + w.speak + 0.15 * w.think + 0.4 * w.trans;
+      const calm = this._reduced() ? 0.35 : 1; // prefers-reduced-motion
+      const pc = dt * c.speed * calm;
+      this.time += pc * (1 + 0.35 * w.speak + 1.4 * w.think + 0.7 * w.trans - 0.1 * w.listen - 0.7 * w.error);
+      const gate = (hasLive ? 0.18 : 0) * w.idle + 0.85 * w.listen + w.speak + 0.15 * w.think + 0.4 * w.trans;
       const g = c.react * gate;
 
       const u = this.u;
@@ -617,22 +697,25 @@ void main(){
       u.uSpeak = w.speak;
       u.uThink = w.think;
       u.uTrans = w.trans;
+      u.uListen = w.listen;
+      u.uError = w.error;
       u.uColorA = hexToRgb(c.colorA);
       u.uColorB = hexToRgb(c.colorB);
       u.uColorC = hexToRgb(c.colorC);
       u.uGlow = c.glow;
       u.uDetail = c.detail;
-      u.uScale = c.scale;
+      // listening leans in and swells with the voice; error sinks a little
+      u.uScale = c.scale * (this.def.fit || 1) * (1 - 0.05 * w.listen + 0.07 * w.listen * f.level - 0.06 * w.error);
       u.uBg = c.background ? (() => { const b = hexToRgb(c.background); return [b[0], b[1], b[2], 1]; })() : [0, 0, 0, 0];
 
       // Plain clocks for shape-morphing orbs: uMorph eases sphere → thinking shape in 1.4 s
       // (transition holds the halfway blob); spin/flow speed up while thinking, rot follows the voice.
       const eff = this.sm.effective;
-      const target = eff === 'thinking' ? 1 : eff === 'transition' ? 0.5 : 0;
+      const target = eff === 'thinking' || eff === 'error' ? 1 : eff === 'transition' ? 0.5 : 0;
       const step = dt / MORPH_SECS;
       this.morphP += Math.max(-step, Math.min(step, target - this.morphP));
       const m = this.morphP * this.morphP * (3 - 2 * this.morphP);
-      const sp = c.speed;
+      const sp = c.speed * calm;
       this.clock += dt * sp;
       const tt = this.clock;
       const pace = 1 + 0.35 * m * (Math.sin(tt * 0.53) * 0.6 + Math.sin(tt * 1.37 + 0.8) * 0.4);
@@ -647,8 +730,17 @@ void main(){
       u.uMorph = m;
       u.uSpeakE = clamp01(f.level * 1.6);
       // who is talking: the AI (speaking) pulls toward -1, the user's live voice in idle toward +1
-      u.uHue = (1 - w.speak) * w.idle * this.userTalk - w.speak;
+      u.uHue = (1 - w.speak) * w.idle * this.userTalk - w.speak + w.listen * Math.min(1, 0.45 + f.level);
       u.uLight = this._light();
+      // error: a sharp shake when it happens, then a faint jolt every few seconds
+      this.errT = eff === 'error' ? this.errT + dt : 0;
+      const e = this.errT, j = e < 2.8 ? e : (e - 2.8) % 3.4;
+      u.uShake = e > 0 && calm === 1 ? (e < 2.8 ? 0.05 : 0.014) * Math.exp(-j * 5) * Math.sin(j * 42) : 0;
+      const A = u.uColorA, neutral = Math.max(sat(A), sat(u.uColorB), sat(u.uColorC)) < 0.28;
+      const er = w.error;
+      u.uErrTint = neutral ? [1.25, 0.3, 0.26] : [1, 1, 1];
+      const ink = inkShade(A), gray = neutral ? [0.6, 0.09, 0.08] : [0.3, 0.31, 0.34];
+      u.uInk = [0, 1, 2].map((i) => ink[i] + (gray[i] - ink[i]) * er);
       return u;
     }
   }
@@ -773,11 +865,30 @@ void main(){
       };
       const k = (cur, next) => cur + (next - cur) * (next > cur ? 0.6 : 0.15);
       f.active = true;
+      f.user = this.mode === 'mic';
       f.level = k(f.level, norm('level', band(85, 3500)));
       f.bass = k(f.bass, norm('bass', band(30, 250)));
       f.mid = k(f.mid, norm('mid', band(250, 2000)));
       f.high = k(f.high, norm('high', band(2000, 8000)));
       return f;
+    }
+  }
+
+  // ---------------------------------------------------------------- quality governor
+  // Lowers the render resolution when frames arrive late. If that doesn't help (the display itself is
+  // slow, e.g. a phone in low-power mode) it goes back to full resolution and stops trying.
+  class Governor {
+    constructor(fps = 60) { this.target = 1000 / fps; this.reset(); }
+    reset() { this.q = 1; this.n = 0; this.sum = 0; this.before = 0; this.locked = false; }
+    tick(ms) {
+      if (this.locked || ms > 250) return this.q; // long gaps are tab switches, not load
+      this.sum += ms;
+      if (++this.n < 45) return this.q;
+      const avg = this.sum / this.n;
+      this.n = 0; this.sum = 0;
+      if (this.before && avg > this.before * 0.88) { this.q = 1; this.locked = true; return 1; }
+      if (avg > this.target * 1.4 && this.q > 0.5) { this.before = avg; this.q = Math.max(0.5, this.q - 0.25); } else this.before = 0;
+      return this.q;
     }
   }
 
@@ -794,12 +905,10 @@ void main(){
   function defineElement(tag = 'ai-orb') {
     if (!root.customElements || root.customElements.get(tag)) return;
     class AiOrbElement extends HTMLElement {
-      static get observedAttributes() { return ['state', 'orb', 'theme']; }
+      static get observedAttributes() { return ['state', 'orb', 'theme', 'fps', 'power']; }
       constructor() {
         super();
-        const shadow = this.attachShadow({ mode: 'open' });
-        shadow.innerHTML = '<style>:host{display:block;position:relative;width:240px;height:240px;contain:strict}canvas{width:100%;height:100%;display:block}</style><canvas part="canvas"></canvas>';
-        this.canvas = shadow.querySelector('canvas');
+        this.attachShadow({ mode: 'open' }).innerHTML = '<style>:host{display:block;position:relative;width:240px;height:240px;contain:strict}canvas{width:100%;height:100%;display:block}</style>';
         this._manual = null;
         this.audio = null;
         this._visible = true;
@@ -815,28 +924,48 @@ void main(){
         if (this.hasAttribute('theme')) this.inst.setConfig({ theme: this.getAttribute('theme') });
       }
       connectedCallback() {
-        if (!this.renderer) this.renderer = new OrbRenderer(this.canvas);
+        clearTimeout(this._bye);
+        if (!this.renderer) {
+          // a fresh canvas: the previous one's context was released when the element left the page
+          if (this.canvas) this.canvas.remove();
+          this.canvas = document.createElement('canvas');
+          this.canvas.setAttribute('part', 'canvas');
+          this.shadowRoot.appendChild(this.canvas);
+          this.renderer = new OrbRenderer(this.canvas, { powerPreference: this.getAttribute('power') === 'low' ? 'low-power' : 'default' });
+        }
         if (!this.inst) this._setup();
+        this._pace();
         this._ro = new ResizeObserver(() => this._resize());
         this._ro.observe(this);
-        this._io = new IntersectionObserver((e) => { this._visible = e[0].isIntersecting; });
+        this._io = new IntersectionObserver((e) => { this._visible = e[e.length - 1].isIntersecting; if (this._visible) this._start(); else this._stop(); });
         this._io.observe(this);
         this._resize();
-        this._last = 0;
-        this._raf = requestAnimationFrame(this._loop);
+        this._start();
       }
       disconnectedCallback() {
-        cancelAnimationFrame(this._raf);
+        this._stop();
         if (this._ro) this._ro.disconnect();
         if (this._io) this._io.disconnect();
+        // free the GPU context unless the element is only being moved
+        this._bye = setTimeout(() => { if (!this.isConnected && this.renderer) { this.renderer.dispose(); this.renderer = null; this.stopAudio(); } }, 500);
       }
+      /** fps="30" caps the frame rate (default 60); power="low" = 30 fps at 1x resolution. */
+      _pace() {
+        const low = this.getAttribute('power') === 'low';
+        this._fps = Math.max(1, +this.getAttribute('fps') || (low ? 30 : 60));
+        this._dpr = low ? 1 : 2;
+        this._gov = new Governor(this._fps);
+      }
+      _start() { if (!this._raf && this._visible && this.isConnected) { this._last = 0; this._raf = requestAnimationFrame(this._loop); } }
+      _stop() { cancelAnimationFrame(this._raf); this._raf = 0; }
       attributeChangedCallback(name, _o, v) {
         if (name === 'state' && this.inst) this.inst.setState(v);
         if (name === 'orb' && this.inst) this._setup();
         if (name === 'theme' && this.inst) this.inst.setConfig({ theme: v || 'auto' });
+        if ((name === 'fps' || name === 'power') && this._gov) { this._pace(); this._resize(); }
       }
       _resize() {
-        const dpr = Math.min(root.devicePixelRatio || 1, 2);
+        const dpr = Math.min(root.devicePixelRatio || 1, this._dpr);
         const r = this.getBoundingClientRect();
         this._w = Math.max(1, Math.round(r.width * dpr));
         this._h = Math.max(1, Math.round(r.height * dpr));
@@ -844,12 +973,15 @@ void main(){
       _loop(now) {
         this._raf = requestAnimationFrame(this._loop);
         if (!this.inst && registry.defs[this.getAttribute('orb') || registry.last]) this._setup(); // orb file loaded later
-        if (!this._visible || !this.inst) { this._last = now; return; }
-        const dt = Math.min(0.1, this._last ? (now - this._last) / 1000 : 0.016);
+        if (!this.inst) return;
+        const gap = this._last ? now - this._last : 16;
+        if (gap < 1000 / this._fps - 3) return; // above the cap (e.g. 120 Hz screens): skip the frame
         this._last = now;
+        const dt = Math.min(0.1, gap / 1000);
+        const q = this._gov.tick(gap);
         const live = this._manual || (this.audio && this.audio.active ? this.audio.update(dt) : null);
         this.inst.update(dt, live);
-        this.renderer.draw(this.inst.def, this.inst.u, this._w, this._h);
+        this.renderer.draw(this.inst.def, this.inst.u, Math.max(1, Math.round(this._w * q)), Math.max(1, Math.round(this._h * q)));
       }
       get state() { return this.inst ? this.inst.state : this.getAttribute('state'); }
       set state(v) { this.setAttribute('state', v); }
@@ -876,7 +1008,7 @@ void main(){
 
   return {
     STATES, DEFAULT_CONFIG,
-    OrbRenderer, OrbInstance, OrbStateMachine, AudioReactor,
+    OrbRenderer, OrbInstance, OrbStateMachine, AudioReactor, Governor,
     simulateVoice, hexToRgb, registerOrb, defineElement, registry,
   };
 }

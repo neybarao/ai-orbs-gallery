@@ -4,9 +4,11 @@ export default {
   id: 'globe',
   name: 'Dot Globe',
   description: 'Glass sphere with liquid light sloshing around its rim over faint meridians.',
+  category: 'glass',
   tags: ['mesh', 'dots'],
   defaults: { colorA: '#39d5ff', colorB: '#06364a', colorC: '#c4f6ff', glow: 0.5, detail: 0.5 },
   labels: { detail: 'Meridians' },
+  ink: true, // light theme: the light is redrawn as ink
   frag: /* glsl */ `
 vec4 orb(vec2 p){
   float t = uTime * 0.6;
