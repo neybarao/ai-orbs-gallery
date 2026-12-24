@@ -4,49 +4,119 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>AI Orbs Gallery</title>
-  <meta name="description" content="Audio-reactive WebGL2 orbs for voice and AI interfaces. Configure and export as code or video." />
-  <meta name="theme-color" content="#060607" />
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='11' fill='none' stroke='%233cc8ff' stroke-width='3'/%3E%3C/svg%3E" />
+  <meta name="description" content="Audio-reactive WebGL2 orbs for voice and AI interfaces, in light and dark. Configure and export as code or video." />
+  <meta name="theme-color" content="#08090b" />
+  <script>
+    // set the theme before the first paint
+    (function () {
+      var t = null; try { t = localStorage.getItem('ai-orbs:theme'); } catch (e) {}
+      if (t !== 'light' && t !== 'dark') t = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+      document.documentElement.dataset.theme = t;
+    })();
+  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='11' fill='none' stroke='%233c7bff' stroke-width='4'/%3E%3C/svg%3E" />
+  <link rel="preload" href="assets/instrument-sans.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
+  <div id="page">
   <header class="top">
-    <div class="brand">
-      <span class="brand-mark"></span>
-      <span>AI Orbs</span>
-      <span class="muted" id="count"></span>
-    </div>
-    <div class="audio-bar">
-      <div class="seg small" id="langSeg" aria-label="Language">
+    <a class="brand" href="./"><span class="brand-mark" aria-hidden="true"></span>AI Orbs</a>
+    <nav>
+      <a href="#gallery" data-i18n="navGallery">Gallery</a>
+      <a href="#use" data-i18n="navUse">How to use</a>
+      <a href="https://github.com/neybarao/ai-orbs-gallery">GitHub</a>
+    </nav>
+    <div class="top-tools">
+      <div class="seg small" id="langSeg" role="group" aria-label="Language">
         <button data-lang="en">EN</button>
         <button data-lang="pt">PT</button>
       </div>
-      <div class="seg" id="sourceSeg" role="radiogroup" data-i18n-aria="audioSource" aria-label="Audio source">
-        <button data-src="sim" class="on" role="radio" aria-checked="true" data-i18n="srcSim">Simulated</button>
-        <button data-src="mic" role="radio" aria-checked="false" data-i18n="srcMic">Mic</button>
-        <button data-src="system" role="radio" aria-checked="false" data-i18n="srcSystem">System</button>
-        <button data-src="file" role="radio" aria-checked="false" data-i18n="srcFile">File</button>
-      </div>
-      <div class="meter" data-i18n-title="inputLevel" title="Input level"><i id="meterFill"></i></div>
-      <input type="file" id="fileInput" accept="audio/*" hidden />
+      <button class="icon-btn" id="themeBtn" data-i18n-aria="toggleTheme" data-i18n-title="toggleTheme" aria-label="Switch light and dark">
+        <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><circle cx="10" cy="10" r="7.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 2.8a7.2 7.2 0 0 1 0 14.4z" fill="currentColor"/></svg>
+      </button>
     </div>
   </header>
 
   <main>
-    <p class="lede" data-i18n-html="lede">Audio-reactive orbs for voice &amp; AI interfaces. One WebGL2 draw call each. Hover to preview <em>speaking</em>, click to configure and export.</p>
-    <div class="grid" id="grid"></div>
+    <section class="hero">
+      <div class="hero-copy">
+        <h1 data-i18n="heroTitle">Orbs that listen, think and answer.</h1>
+        <p class="lede" data-i18n="lede"></p>
+        <div class="cta">
+          <a class="btn primary" href="#gallery" data-i18n="heroCta">Open the gallery</a>
+          <button class="btn" id="heroMic" data-i18n="heroMic">Try it with your voice</button>
+        </div>
+      </div>
+      <div class="hero-orb">
+        <button class="hero-canvas" id="heroOpen"><canvas id="heroCanvas"></canvas></button>
+        <div class="states" id="heroStates" role="group" data-i18n-aria="state"></div>
+        <button class="link" id="heroNext"><span id="heroName"></span> · <span data-i18n="another">show another</span></button>
+      </div>
+    </section>
+
+    <section id="gallery">
+      <div class="section-head">
+        <h2><span data-i18n="navGallery">Gallery</span></h2>
+        <p class="muted" data-i18n="galleryNote"></p>
+      </div>
+      <div class="toolbar">
+        <div class="seg" id="catSeg" role="group" data-i18n-aria="filter" aria-label="Filter"></div>
+        <label class="pick"><span data-i18n="showState">State</span>
+          <select id="gridState"></select>
+        </label>
+        <div class="source">
+          <div class="seg" id="sourceSeg" role="radiogroup" data-i18n-aria="audioSource" aria-label="Audio source">
+            <button data-src="sim" class="on" role="radio" aria-checked="true" data-i18n="srcSim">Simulated</button>
+            <button data-src="mic" role="radio" aria-checked="false" data-i18n="srcMic">Mic</button>
+            <button data-src="system" role="radio" aria-checked="false" data-i18n="srcSystem">System</button>
+            <button data-src="file" role="radio" aria-checked="false" data-i18n="srcFile">File</button>
+          </div>
+          <div class="meter" data-i18n-title="inputLevel" title="Input level"><i id="meterFill"></i></div>
+          <input type="file" id="fileInput" accept="audio/*" hidden />
+        </div>
+      </div>
+      <div class="grid" id="grid"></div>
+    </section>
+
+    <section id="use" class="use">
+      <div>
+        <h2 data-i18n="useTitle">One file, one tag</h2>
+        <p class="muted" data-i18n="useBody"></p>
+        <pre class="code" tabindex="0">&lt;script src="./ai-orb-glass.js"&gt;&lt;/script&gt;
+
+&lt;ai-orb state="idle" theme="auto"&gt;&lt;/ai-orb&gt;
+
+&lt;script&gt;
+  const orb = document.querySelector('ai-orb');
+  await orb.useMicrophone();
+  orb.state = 'listening';
+&lt;/script&gt;</pre>
+      </div>
+      <dl class="state-list" id="stateList"></dl>
+    </section>
   </main>
+
+  <footer>
+    <span data-i18n="footer"></span>
+    <a href="https://github.com/neybarao/ai-orbs-gallery">github.com/neybarao/ai-orbs-gallery</a>
+  </footer>
+  </div>
 
   <section class="detail" id="detail" hidden aria-modal="true" role="dialog" aria-labelledby="dTitle">
     <div class="stage" id="stage">
-      <button class="icon-btn close" id="closeBtn" data-i18n-aria="close" aria-label="Close">&#x2715;</button>
+      <div class="stage-nav">
+        <button class="icon-btn" id="closeBtn" data-i18n-aria="close" aria-label="Close">&#x2715;</button>
+        <button class="icon-btn" id="prevBtn" data-i18n-aria="prev" aria-label="Previous orb">&#x2190;</button>
+        <button class="icon-btn" id="nextBtn" data-i18n-aria="next" aria-label="Next orb">&#x2192;</button>
+      </div>
       <div class="stage-bg">
-        <button data-bg="dark" class="on" data-i18n-title="bgDark" title="Dark background"></button>
-        <button data-bg="light" data-i18n-title="bgLight" title="Light background"></button>
-        <button data-bg="checker" data-i18n-title="bgChecker" title="Transparency checker"></button>
+        <button data-bg="dark" data-i18n-title="bgDark" data-i18n-aria="bgDark" title="Dark background"></button>
+        <button data-bg="light" data-i18n-title="bgLight" data-i18n-aria="bgLight" title="Light background"></button>
+        <button data-bg="checker" data-i18n-title="bgChecker" data-i18n-aria="bgChecker" title="Transparency checker"></button>
       </div>
       <canvas id="stageCanvas"></canvas>
-      <div class="states" id="states" role="tablist"></div>
+      <div class="states" id="states" role="group" data-i18n-aria="state"></div>
     </div>
 
     <aside class="panel">
@@ -64,6 +134,14 @@
 
       <div class="block">
         <div class="block-title" data-i18n="export">Export</div>
+        <div class="opt"><span data-i18n="theme">Theme</span>
+          <div class="seg small" id="themeSeg" role="radiogroup" data-i18n-aria="theme" aria-label="Theme">
+            <button data-theme-opt="auto" role="radio" data-i18n="themeAuto">Auto</button>
+            <button data-theme-opt="light" role="radio" data-i18n="themeLight">Light</button>
+            <button data-theme-opt="dark" role="radio" data-i18n="themeDark">Dark</button>
+          </div>
+        </div>
+        <p class="muted tiny opt-note" id="themeNote"></p>
         <div class="tabs" role="tablist">
           <button class="on" data-tab="code" data-i18n="code">Code</button>
           <button data-tab="video" data-i18n="video">Video</button>
@@ -75,7 +153,8 @@
             <button data-code="react">React</button>
             <button data-code="api">API</button>
           </div>
-          <pre class="code" id="codeOut"></pre>
+          <pre class="code" id="codeOut" tabindex="0"></pre>
+          <label class="check"><input type="checkbox" id="eco" /> <span data-i18n="eco">Low power</span> <span class="muted" data-i18n="ecoNote">(30 fps, 1x)</span></label>
           <div class="row">
             <button class="btn" id="copyCode" data-i18n="copySnippet">Copy snippet</button>
             <button class="btn primary" id="dlComponent" data-i18n="downloadJs">Download .js</button>

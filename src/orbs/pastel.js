@@ -3,9 +3,11 @@ export default {
   id: 'pastel',
   name: 'Pastel Haze',
   description: 'Blurred sphere of rotating pastel zones that bloom white when it speaks.',
+  category: 'glass',
   tags: ['gradient', 'soft'],
   defaults: { colorA: '#7ff3ff', colorB: '#ff7ac8', colorC: '#a98cff', glow: 0.5, detail: 0.3 },
   labels: { detail: 'Sharpness' },
+  fit: 1.1,
   frag: /* glsl */ `
 vec4 orb(vec2 p){
   float t = uTime * 0.45;

@@ -4,9 +4,11 @@ export default {
   id: 'frost',
   name: 'Frost',
   description: 'Frosted icy blob with drifting dents and cyan light glowing through, in a hairline ring.',
+  category: 'glass',
   tags: ['soft', 'light'],
   defaults: { colorA: '#38c6ff', colorB: '#7f8dff', colorC: '#eef2fb', glow: 0.4, detail: 0.5 },
   labels: { detail: 'Dent depth' },
+  fit: 1.2,
   frag: /* glsl */ `
 vec4 orb(vec2 p){
   float t = uTime;

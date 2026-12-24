@@ -4,9 +4,12 @@ export default {
   id: 'drift',
   name: 'Drift',
   description: 'Particle bowl seen from above, its dust sliding slowly downhill.',
+  category: 'particles',
   tags: ['particles', '3d'],
   defaults: { colorA: '#c9cdd3', colorB: '#3f434a', colorC: '#ffffff', glow: 0.3, detail: 0.6 },
   labels: { detail: 'Particle density' },
+  fit: 1.2,
+  ink: true, // light theme: the light is redrawn as ink
   frag: /* glsl */ `
 vec4 orb(vec2 p){
   float r = length(p);
@@ -18,7 +21,7 @@ vec4 orb(vec2 p){
   return col;
 }`,
   points: {
-    count: 9000,
+    count: 7000,
     vert: /* glsl */ `
 void particle(int id, out vec3 pos, out float size, out vec4 col){
   float f = float(id);
@@ -34,13 +37,14 @@ void particle(int id, out vec3 pos, out float size, out vec4 col){
   vec3 d = vec3(s * cos(ph), u, s * sin(ph));
   d.yz = rot(-0.5) * d.yz; // tip the top towards the viewer
   float R = 0.44 + 0.03 * uBass;
-  float jit = 1.0 + (h3 - 0.5) * 0.05 + 0.07 * uLevel * sin(t * 5.0 + h1 * 40.0);
+  float dune = noise3(vec3(d.xz * 2.6, d.y * 2.0 - t * 0.25)); // soft dunes instead of an even spray
+  float jit = 0.97 + 0.12 * dune + (h3 - 0.5) * 0.03 + 0.07 * uLevel * sin(t * 5.0 + h1 * 40.0);
   pos = d * R * jit;
   float top = smoothstep(-0.25, 0.85, d.y);
   float rim = pow(1.0 - abs(d.z), 4.0) * smoothstep(0.1, -0.7, d.y);
   float tw = 0.6 + 0.4 * sin(t * (2.0 + 3.0 * h2) + h1 * 60.0);
-  float b = (0.12 + 1.3 * top * top + 0.8 * rim) * (0.3 + 0.7 * (d.z * 0.5 + 0.5)) * tw * (0.7 + 0.6 * uLevel);
-  size = mix(0.006, 0.016, h2 * h2) * keep;
+  float b = (0.1 + 1.4 * top * top + 0.8 * rim) * (0.35 + 1.3 * smoothstep(0.3, 0.75, dune)) * (0.3 + 0.7 * (d.z * 0.5 + 0.5)) * tw * (0.7 + 0.6 * uLevel);
+  size = mix(0.009, 0.024, h2 * h2) * keep;
   col = vec4(mix(uColorA, uColorC, h3) * b, b) * keep * 2.2;
 }`,
   },

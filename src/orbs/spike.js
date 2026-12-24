@@ -4,6 +4,7 @@ export default {
   id: 'spike',
   name: 'Graphite',
   description: 'Undulating graphite blob with a regular grid of tiny spikes and a cold backlight.',
+  category: 'solid',
   tags: ['raymarch', 'texture'],
   defaults: { colorA: '#d5dee8', colorB: '#2c3138', colorC: '#9fb3c8', glow: 0.25, detail: 0.5 },
   labels: { detail: 'Spike density' },
@@ -33,18 +34,20 @@ vec4 orb(vec2 p){
   vec4 col = vec4(0.0);
   float b = dot(ro, rd);
   float h = b * b - (dot(ro, ro) - 0.9);
-  float md = 1e3; bool hit = false; float tt = 0.0;
+  float md = 1e3; bool hit = false; float tm = 0.0, tt = 0.0;
   if (h > 0.0) {
     tt = -b - sqrt(h); float tmax = -b + sqrt(h);
     for (int i = 0; i < 56; i++) {
       float d = spikeMap(ro + rd * tt);
-      md = min(md, d);
+      if (d < md) { md = d; tm = tt; }
       if (d < 0.0015) { hit = true; break; }
       tt += d * 0.8;
       if (tt > tmax) break;
     }
   }
-  if (hit) {
+  float cov = hit ? 1.0 : (h > 0.0 ? smoothstep(PX * 1.4, 0.0, md) : 0.0);
+  if (cov > 0.0) {
+    if (!hit) tt = tm;
     vec3 q = ro + rd * tt;
     vec3 n = spikeNormal(q);
     vec3 dir = normalize(vec3(spikeR * q.xz, q.y).xzy);
@@ -74,8 +77,11 @@ vec4 orb(vec2 p){
     c += uColorC * fres * 0.08;
     float bl = pow(max(dot(n, normalize(vec3(-0.7, -0.7, 0.15))), 0.0), 2.0) * pow(1.0 - ndv, 1.5);
     c += uColorA * bl * (0.9 + 0.8 * uLevel) * (0.6 + 0.6 * bump);
-    col = vec4(c, 1.0);
-  } else {
+    // a soft top light, so the form reads on any page
+    c += uColorC * pow(max(0.5 + 0.5 * dot(n, normalize(vec3(0.35, 0.8, 0.45))), 0.0), 3.0) * (0.07 + 0.16 * bump);
+    col = vec4(min(c, vec3(1.0)), 1.0) * cov;
+  }
+  if (!hit) {
     col = addLight(col, uColorC * exp(-md * 150.0) * 0.25);
   }
   col = addLight(col, uColorC * halo(r, R0) * smoothstep(R0 * 0.92, R0 * 1.05, r) * (0.05 + 0.25 * uGlow + 0.3 * uLevel));

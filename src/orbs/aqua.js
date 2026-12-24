@@ -3,49 +3,59 @@
 export default {
   id: 'aqua',
   name: 'Aqua',
-  description: 'Blue glass sphere with ribbons of smoke folding inside.',
+  description: 'Blue glass sphere with sheets of silk smoke folding inside.',
+  category: 'glass',
   tags: ['glass', 'wisps'],
   defaults: { colorA: '#59d2ff', colorB: '#8a6cff', colorC: '#dff6ff', glow: 0.55, detail: 0.5 },
   labels: { detail: 'Ribbon count' },
+  fit: 1.25,
   frag: /* glsl */ `
-vec3 aqSheet(vec2 q, float seed){
+// silk smoke: thin folded sheets, summed front to back through the sphere
+vec3 aqSmoke(vec2 q, float zm, float jit){
   float t = uTime;
-  vec2 w = q + 0.35 * vec2(noise3(vec3(q * 1.6, t * 0.3 + seed)), noise3(vec3(q * 1.6 + 7.0, t * 0.3 - seed))) - 0.17;
-  float v = noise3(vec3(w * mix(1.6, 2.6, uDetail), t * 0.25 + seed * 3.0));
-  float s = abs(v - 0.5);
-  float th = 0.07 + 0.06 * uLevel;
-  float sheet = smoothstep(th, th * 0.3, s);
-  float edge = exp(-abs(s - th * 0.85) * 70.0);
-  vec3 c = mix(uColorA, uColorB, smoothstep(0.3, 0.7, noise3(vec3(w * 1.2, seed + t * 0.1))));
-  float mask = smoothstep(0.28, 0.6, noise3(vec3(q * 0.9 + seed, t * 0.12)));
-  return c * (sheet * 0.45 + edge * 1.3) * mask;
+  vec3 s = vec3(0.0);
+  mat2 m = rot(t * 0.16);
+  float k = mix(2.2, 4.6, uDetail);
+  for (int i = 0; i < 18; i++) {
+    vec3 w = vec3(q, ((float(i) + 0.25 + 0.5 * jit) / 9.0 - 1.0) * zm);
+    float in3 = 1.0 - dot(w, w);
+    w.xz = m * w.xz;
+    w *= 1.5;
+    w += 0.75 * sin(w.yzx * 1.9 + vec3(t * 0.5, t * 0.37, -t * 0.43) + uLevel * 1.5);
+    w += 0.4 * sin(w.zxy * 3.3 + vec3(-t * 0.3, t * 0.61, t * 0.27));
+    float f = sin((w.x + 0.55 * w.y) * k + t * 0.2);
+    float sheet = (exp(-abs(f) * 7.0) * 1.5 + 0.08);
+    s += mix(uColorA, uColorB, 0.5 + 0.5 * sin(w.z * 2.2 + w.y + t * 0.3)) * sheet * max(in3, 0.0);
+  }
+  return s * zm / 9.0;
 }
+
 vec4 orb(vec2 p){
-  float t = uTime;
   float r = length(p);
-  float R = 0.42 + 0.05 * uBass;
-  vec3 acc = vec3(0.0);
-  float body = smoothstep(R + PX, R - PX, r);
-  if (body > 0.0) {
-    float rr = min(r / R, 0.999);
-    vec2 q = p / R;
-    vec3 c = uColorA * 0.04 + uColorB * 0.03 * (1.0 - rr);
-    c += aqSheet(rot(t * 0.07) * q, 0.0) * (0.8 + 1.3 * uLevel);
-    c += aqSheet(rot(-t * 0.05) * q * 1.2 + 1.3, 4.1) * 0.7 * (0.8 + 1.3 * uLevel);
-    // keep the ribbons inside the glass
-    c *= smoothstep(1.0, 0.85, rr);
-    c += uColorA * pow(rr, 7.0) * 0.5;
-    // sparkles
-    vec2 g = p * 90.0;
-    float h = hash31(vec3(floor(g), floor(t * 4.0)));
-    c += uColorC * step(0.985, h) * smoothstep(0.4, 0.0, length(fract(g) - 0.5)) * 0.5;
-    acc = c * body;
+  float R = 0.44 + 0.04 * uBass;
+  vec3 acc = vec3(0.0), hi = vec3(0.0);
+  float bod = smoothstep(R + PX, R - PX, r);
+  float rr = min(r / R, 0.999);
+  if (bod > 0.0) {
+    float z = sqrt(1.0 - rr * rr);
+    vec3 n = vec3(p / R, z);
+    // look through curved glass: the inside is magnified in the middle
+    vec2 q = n.xy * (0.72 + 0.28 * rr * rr);
+    float jit = hash31(vec3(gl_FragCoord.xy, 1.0));
+    vec3 c = aqSmoke(q, z, jit) * (1.5 + 1.8 * uLevel);
+    c += uColorB * 0.05 * z + uColorA * exp(-dot(q - vec2(0.1, -0.35), q - vec2(0.1, -0.35)) * 4.0) * 0.14;
+    float fres = pow(rr, 6.0);
+    c += uColorA * fres * (0.55 + 0.5 * uLevel);
+    hi = uColorC * (pow(max(dot(n, normalize(vec3(-0.45, 0.62, 0.64))), 0.0), 60.0) * 0.75
+       + smoothstep(0.86, 0.93, rr) * smoothstep(0.99, 0.94, rr) * pow(max(dot(normalize(p + 1e-5), normalize(vec2(0.5, -0.8))), 0.0), 4.0) * 0.5);
+    acc = c * bod;
   }
   float d = abs(r - R);
-  acc += uColorC * smoothstep(0.004 + PX, 0.0, d) * 0.9;
-  acc += uColorA * exp(-d * (50.0 - 20.0 * uGlow)) * (0.45 + 0.9 * uLevel);
-  vec4 col = vec4(acc, max(body * 0.85, clamp(lum(acc), 0.0, 1.0)));
-  col = addLight(col, uColorA * halo(r, R) * smoothstep(R, R + 0.05, r) * (0.06 + 0.25 * uGlow + 0.65 * uLevel));
+  vec3 rim = uColorC * smoothstep(0.003 + PX, 0.0, d) * 0.8 + uColorA * exp(-d * (70.0 - 25.0 * uGlow)) * (0.4 + 0.7 * uLevel);
+  vec4 col;
+  if (uLight > 0.5) col = vec4(paleGlass(acc * 0.85 + rim * 0.5, uColorA) + hi * bod, 1.0) * bod;
+  else { acc += rim + hi * bod; col = vec4(acc, max(bod * 0.8, clamp(lum(acc), 0.0, 1.0))); }
+  col = addLight(col, uColorA * halo(r, R) * smoothstep(R - PX, R + 0.004, r) * (0.08 + 0.3 * uGlow + 0.5 * uLevel));
   col = addLight(col, uColorC * thinkArc(p, R + 0.04));
   col = addLight(col, uColorA * transRing(r, R));
   return col;

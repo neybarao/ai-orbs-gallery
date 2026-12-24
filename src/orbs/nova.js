@@ -4,9 +4,12 @@ export default {
   id: 'nova',
   name: 'Nova',
   description: 'Crackling magenta rim around a sphere of drifting cyan dust.',
+  category: 'particles',
   tags: ['ring', 'electric'],
   defaults: { colorA: '#ff3fd0', colorB: '#2f7bff', colorC: '#ffffff', glow: 0.6, detail: 0.5 },
   labels: { detail: 'Dust density' },
+  fit: 1.15,
+  ink: true, // light theme: the light is redrawn as ink
   frag: /* glsl */ `
 vec4 orb(vec2 p){
   float t = uTime;

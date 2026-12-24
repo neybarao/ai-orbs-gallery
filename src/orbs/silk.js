@@ -4,9 +4,12 @@ export default {
   id: 'silk',
   name: 'Silk Ring',
   description: 'Silver ring of fine strands with crests that flare and travel around it.',
+  category: 'lines',
   tags: ['ring', 'lines'],
   defaults: { colorA: '#cdd8ea', colorB: '#4f5b72', colorC: '#ffffff', glow: 0.5, detail: 0.5 },
   labels: { detail: 'Strand count' },
+  fit: 1.35,
+  ink: true, // light theme: the light is redrawn as ink
   frag: /* glsl */ `
 float skBump(float a, float c, float w){ float d = atan(sin(a - c), cos(a - c)); return exp(-d * d / (w * w)); }
 vec4 orb(vec2 p){

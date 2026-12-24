@@ -4,9 +4,12 @@ export default {
   id: 'scribble',
   name: 'Scribble',
   description: 'Pile of jittery hand-drawn loops around a dark hole, constantly redrawn.',
+  category: 'lines',
   tags: ['lines', 'minimal'],
   defaults: { colorA: '#f2f2f2', colorB: '#5a5a5a', colorC: '#ffffff', glow: 0.3, detail: 0.5 },
   labels: { detail: 'Loop count' },
+  fit: 1.35,
+  ink: true, // light theme: the light is redrawn as ink
   frag: /* glsl */ `
 vec4 orb(vec2 p){
   float t = uTime;
@@ -17,14 +20,16 @@ vec4 orb(vec2 p){
   float N = floor(mix(14.0, 30.0, uDetail));
   float step8 = floor(t * 8.0);
   vec3 acc = vec3(0.0);
-  for (int i = 0; i < 30; i++) {
+  // no loop ever reaches the hole or the far outside: skip the work there
+  if (r > R - 0.09 && r < R + 0.42 + 0.06 * uLevel) for (int i = 0; i < 30; i++) {
     float fi = float(i);
     if (fi >= N) break;
     float o = hash11(fi * 1.31 + 0.7);
     float spread = 0.03 + 0.3 * o;
     float seed = fi * 7.13 + step8 * (hash11(fi) > 0.5 ? 1.0 : 0.0) * 0.37;
-    float jag = noise3(vec3(cs * 9.0, seed)) - 0.5;
     float wav = noise3(vec3(cs * 2.2, fi * 3.1 + t * 0.6)) - 0.5;
+    if (abs(r - R - spread * (0.5 + wav) - 0.04 * uLevel * o) > 0.05 + 0.02 * uLevel) continue;
+    float jag = noise3(vec3(cs * 9.0, seed)) - 0.5;
     float rr = R + spread * (0.5 + wav) + jag * (0.02 + 0.03 * o + 0.025 * uLevel) + 0.04 * uLevel * o;
     float d = abs(r - rr);
     float l = smoothstep(0.0022 + PX, 0.0, d);

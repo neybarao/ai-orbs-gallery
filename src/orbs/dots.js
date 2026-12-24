@@ -4,9 +4,12 @@ export default {
   id: 'dots',
   name: 'Speckle',
   description: 'Hollow sphere of mixed-size dots that turns and whips around in bursts.',
+  category: 'particles',
   tags: ['particles', 'minimal'],
   defaults: { colorA: '#ffffff', colorB: '#6b6b6b', colorC: '#ffffff', glow: 0.25, detail: 0.5 },
   labels: { detail: 'Dot count' },
+  fit: 1.2,
+  ink: true, // light theme: the light is redrawn as ink
   frag: /* glsl */ `
 vec4 orb(vec2 p){
   float r = length(p);
@@ -17,7 +20,7 @@ vec4 orb(vec2 p){
   return col;
 }`,
   points: {
-    count: 2200,
+    count: 1800,
     vert: /* glsl */ `
 void particle(int id, out vec3 pos, out float size, out vec4 col){
   float f = float(id);
@@ -36,10 +39,10 @@ void particle(int id, out vec3 pos, out float size, out vec4 col){
   d.xy = rot(0.3 * sin(t * 0.21) + burst * 0.25) * d.xy;
   float R = 0.44 + 0.03 * uBass;
   pos = d * R * (1.0 + 0.06 * uLevel * sin(t * 6.0 + h1 * 30.0));
-  float big = pow(hash11(f * 7.7), 6.0);
-  size = mix(0.008, 0.032, big) * (1.0 + 0.4 * uLevel * big) * keep;
-  float depth = 0.25 + 0.75 * (d.z * 0.5 + 0.5);
-  float b = depth * (0.7 + 0.3 * big) * (0.8 + 0.4 * uLevel);
+  float big = pow(hash11(f * 7.7), 5.0);
+  float depth = 0.12 + 0.88 * smoothstep(-0.9, 0.7, d.z);
+  size = mix(0.013, 0.052, big) * (0.75 + 0.4 * depth) * (1.0 + 0.7 * uLevel * big) * keep;
+  float b = depth * (0.75 + 0.45 * big) * (0.95 + 0.4 * uLevel);
   col = vec4(mix(uColorA, uColorC, big) * b, b) * keep;
 }`,
   },

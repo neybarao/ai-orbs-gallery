@@ -4,9 +4,12 @@ export default {
   id: 'eclipse',
   name: 'Eclipse',
   description: 'Ribbed crescent inside a glass sphere, its dark core wobbling like a top.',
+  category: 'lines',
   tags: ['lines', 'minimal'],
   defaults: { colorA: '#f2f2f2', colorB: '#3a3a3a', colorC: '#ffffff', glow: 0.35, detail: 0.5 },
   labels: { detail: 'Line count' },
+  fit: 1.05,
+  ink: true, // light theme: the light is redrawn as ink
   frag: /* glsl */ `
 vec4 orb(vec2 p){
   float t = uTime;
@@ -19,13 +22,14 @@ vec4 orb(vec2 p){
   float Rin = R * (0.5 + 0.06 * sin(t * 1.7));
   float k = 0.5;
   for (int i = 0; i < 6; i++) k = (R - length(p - sOff * k)) / (R - Rin);
-  float N = mix(18.0, 40.0, uDetail);
+  float N = mix(10.0, 26.0, uDetail);
   float v = k * N + 0.5 * sin(atan(p.y, p.x) * 3.0 + t * 2.0) * uLevel;
   float fw = max(fwidth(v), 1e-4);
-  float lines = 1.0 - smoothstep(0.0, fw * 1.3, abs(fract(v - 0.5) - 0.5));
+  float lx = abs(fract(v - 0.5) - 0.5);
+  float lines = smoothstep(0.24 + fw, 0.24 - fw, lx); // ribs with real width: no moire
   float inBand = smoothstep(-0.02, 0.03, k) * smoothstep(1.02, 0.97, k);
   float side = 0.5 + 0.5 * dot(normalize(p + 1e-5), dir);
-  float I = inBand * (lines * 0.85 + 0.3) * (0.15 + side * 1.3) * (1.0 - 0.55 * clamp(k, 0.0, 1.0)) * (0.9 + 0.8 * uLevel);
+  float I = inBand * (lines * 0.95 + 0.12) * (0.15 + side * 1.3) * (1.0 - 0.55 * clamp(k, 0.0, 1.0)) * (0.9 + 0.8 * uLevel);
   vec3 acc = mix(uColorB, uColorA, clamp(I, 0.0, 1.0)) * I;
   // glass shell
   float Rg = R * 1.2;

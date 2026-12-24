@@ -4,9 +4,12 @@ export default {
   id: 'halo',
   name: 'Halo',
   description: 'Neon ring with a dusty violet tide sloshing along its inner edge.',
+  category: 'particles',
   tags: ['ring', 'neon'],
   defaults: { colorA: '#1ec8ff', colorB: '#5a2cff', colorC: '#dcfbff', glow: 0.6, detail: 0.5 },
   labels: { detail: 'Dust density' },
+  fit: 1.2,
+  ink: true, // light theme: the light is redrawn as ink
   frag: /* glsl */ `
 vec4 orb(vec2 p){
   float t = uTime;

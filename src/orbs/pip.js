@@ -4,6 +4,7 @@ export default {
   id: 'pip',
   name: 'Pip',
   description: 'A tiny companion in a glass bubble: it blinks, looks around, smiles when it talks.',
+  category: 'glass',
   tags: ['character', 'cute'],
   defaults: { colorA: '#5ef2d6', colorB: '#6a5cff', colorC: '#ff8fd8', glow: 0.55, detail: 0.5, introDuration: 2.2 },
   labels: { detail: 'Expressiveness' },
@@ -49,7 +50,8 @@ vec4 orb(vec2 p){
   // occasional quick glances
   float gk = floor(t / 2.3);
   vec2 glance = (vec2(hash11(gk), hash11(gk + 5.0)) - 0.5) * 1.4 * step(0.55, hash11(gk + 9.0));
-  vec2 gaze = (wander + glance) * (uIdle + 0.35 * uSpeak + 0.6 * uTrans);
+  vec2 gaze = (wander + glance) * (uIdle + 0.35 * uSpeak + 0.6 * uTrans + 0.15 * uListen);
+  gaze = mix(gaze, vec2(0.0, -0.75), uError);
   gaze = mix(gaze, vec2(0.65 + 0.15 * sin(t * 0.9), 0.75), uThink);
   gaze *= expr;
   float bob = 0.012 * sin(t * 1.6) + 0.012 * lvl * sin(t * 9.0) * uSpeak;
@@ -79,6 +81,8 @@ vec4 orb(vec2 p){
   vec2 eyeOff = gaze * 0.022;
   float open = 1.0 - pipBlink(t, 0.0);
   open *= smoothstep(0.55, 0.95, uIntro);
+  open = mix(open, 1.0 + 0.25 * uLevel, uListen * open); // listening: wide-eyed and still
+  open = mix(open, 0.0, uError);                          // error: eyes shut
   float happy = clamp(uSpeak * (0.35 + 1.6 * lvl) * expr, 0.0, 1.0);
   vec2 le = q - vec2(-0.075, 0.018) - eyeOff;
   vec2 re = q - vec2(0.075, 0.018) - eyeOff;
@@ -90,11 +94,12 @@ vec4 orb(vec2 p){
   // mouth: small smile in idle, opens with the voice
   vec2 mq = q - vec2(0.0, -0.05) - eyeOff * 0.8;
   float smile = pipArc(vec2(mq.x, -mq.y - 0.012), 0.03, 0.005, 0.85);
+  smile = mix(smile, pipArc(mq + vec2(0.0, 0.012), 0.024, 0.005, 0.85), uError); // frown
   vec2 mr = vec2(0.022 + 0.008 * lvl, 0.004 + 0.03 * lvl);
   float mouthOpen = (length(mq / mr) - 1.0) * min(mr.x, mr.y);
   float om = smoothstep(0.04, 0.25, lvl * uSpeak);
   float md = mix(smile, mouthOpen, om);
-  float mouthVis = (0.75 * uIdle + uSpeak + 0.4 * uTrans) * (1.0 - uThink) * smoothstep(0.7, 1.0, uIntro);
+  float mouthVis = (0.75 * uIdle + uSpeak + 0.4 * uTrans + 0.6 * uListen + uError) * (1.0 - uThink) * smoothstep(0.7, 1.0, uIntro);
   float mouth = smoothstep(px, -px, md) * mouthVis;
 
   vec3 acc = cloud * body + cloud * haze * (0.18 + 0.25 * uGlow);
@@ -128,9 +133,23 @@ vec4 orb(vec2 p){
   vec2 n2 = normalize(p + 1e-5);
   float hl = exp(-abs(r - R * 0.92) * 70.0) * smoothstep(0.35, 0.95, dot(n2, normalize(vec2(-0.55, 0.8))));
   vec3 glass = rimC * fres * (0.5 + 0.3 * uGlow) + vec3(1.0) * hl * 0.3 + uColorA * 0.08 * exp(-length(p - c) * 4.0);
-  vec4 col = vec4(uColorB * 0.035 * inside, inside * 0.8);
-  col = addLight(col, (acc + glass) * inside);
-  col = addLight(col, rimC * exp(-abs(r - R) * 160.0) * 0.35);
+  vec4 col;
+  if (uLight > 0.5) {
+    // light theme: a clear bubble with the same little cloud in full colour
+    vec3 jelly = (uColorA * w1 + uColorC * w2 + uColorB * w3) / (w1 + w2 + w3 + 0.02) * (0.98 + 0.1 * lvl);
+    jelly = clamp(mix(vec3(dot(jelly, vec3(0.333))), jelly, 1.45), 0.0, 1.0);
+    float k = max(body, haze * 0.22);
+    vec3 c3 = mix(mix(vec3(1.0), rimC, 0.06 + 0.85 * fres), jelly, k);
+    float extra = clamp(lum(acc - cloud * body - cloud * haze * (0.18 + 0.25 * uGlow)), 0.0, 1.0) * (1.0 - body); // sparkles, thinking dots
+    c3 = mix(c3, uColorB, extra);
+    c3 = mix(c3, vec3(1.0), clamp(eyes + mouth, 0.0, 1.0) + hl * 0.6);
+    col = vec4(min(c3, vec3(1.0)), 1.0) * inside * 0.96;
+  } else {
+    col = vec4(uColorB * 0.035 * inside, inside * 0.8);
+    col = addLight(col, (acc + glass) * inside);
+    col = addLight(col, rimC * exp(-abs(r - R) * 160.0) * 0.35);
+  }
+  col = addLight(col, mix(uColorB, uColorA, 0.4) * transRing(r, R));
   col = addLight(col, uColorB * halo(r, R) * smoothstep(R * 0.97, R * 1.05, r) * (0.05 + 0.2 * uGlow + 0.3 * lvl));
   return col;
 }`,

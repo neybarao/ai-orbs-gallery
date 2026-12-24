@@ -26,7 +26,7 @@ float lvHigh(){ return uHigh + 0.7 * calmK(); }
 #define uLevel (lvLevel())
 #define uBass (lvBass())
 #define uHigh (lvHigh())
-#define uGray 0.0
+#define uGray uError
 #define uIntroOn (uIntro < 0.999 ? 1.0 : 0.0)
 #define uIntroT (uIntro * 1.4)
 `;
@@ -160,7 +160,7 @@ void main(){
   float gt = smoothstep(-0.25, 0.35, snoise(cp * 1.4 + vec3(cos(q.y * PI) * 1.2, 2.1, 0.0) + drift(vec3(0.0, 0.0, 0.25), uFlowT, uLoopFT)));
   vGapT = mix(1.0, gt, uBreak);
   float d = 3.6;
-  gl_Position = vec4(p.x * uFit.x * d, p.y * uFit.y * d, 0.0, d - p.z);
+  gl_Position = shaken(vec4(p.x * uFit.x * d, p.y * uFit.y * d, 0.0, d - p.z));
 }`;
 
 const FRAG = /* glsl */ `
@@ -227,7 +227,7 @@ void main(){
   a *= 1.0 + 0.3 * uSpeak * uSpeakE * (1.0 - uMorph);
   if (uLight > 0.5) {
     vec3 cl = gradL(vS);
-    cl = mix(cl, vec3(dot(cl, vec3(0.299, 0.587, 0.114)) * 1.1), uGray);
+    cl = mix(cl, vec3(dot(cl, vec3(0.299, 0.587, 0.114)) * 0.45), uGray);
     float al, wl;
     if (vK < -0.5) {
       al = 0.018 + 0.07 * pow(f, 2.0) + 0.12 * pow(f, 6.0) + 0.2 * pow(f, 16.0) + 1.5 * pow(f, 70.0);
@@ -239,9 +239,10 @@ void main(){
       float side = max(smoothstep(0.0, 0.9, dot(dir, vec2(-0.7, 0.7))), 0.6 * smoothstep(0.2, 0.9, -dir.y));
       wl = (0.9 * glint + arc * (0.05 + 0.25 * side)) * mix(1.0, 0.6, uMorph);
     } else {
-      al = a * 0.36;
+      al = a * mix(0.36, 0.62, uMorph); // the ring needs more pigment to hold on a white page
       wl = wh * 0.5;
     }
+    al *= 1.0 + 0.5 * uGray;
     al *= 1.0 + 0.25 * uSpeak * uSpeakE * (1.0 - uMorph);
     vec4 o4 = vec4(cl * al + vec3(wl), al + 0.6 * wl);
     outColor = any(isnan(o4)) || any(isinf(o4)) ? vec4(0.0) : max(o4, 0.0);
@@ -255,16 +256,18 @@ export default {
   id: 'glass',
   name: 'Glass',
   description: 'Glass sphere with silk bands that braids into a ring of tubes while thinking. Bloom in dark, soap bubble in light.',
+  category: 'glass',
   tags: ['glass', '3d', 'themed'],
   defaults: { colorA: '#1442ff', colorB: '#8c29e0', colorC: '#ff241f', glow: 0.6, detail: 0.5 },
   labels: { detail: 'Saturation' },
+  fit: 1.2,
   geometry: {
     primitive: 'triangles',
     grids: [
-      { nu: 160, nv: 80, kind: -1 },
-      { nu: 320, nv: 24, kind: 0, signed: true },
-      { nu: 320, nv: 24, kind: 1, signed: true },
-      { nu: 320, nv: 24, kind: 2, signed: true },
+      { nu: 112, nv: 56, kind: -1 },
+      { nu: 192, nv: 14, kind: 0, signed: true },
+      { nu: 192, nv: 14, kind: 1, signed: true },
+      { nu: 192, nv: 14, kind: 2, signed: true },
     ],
     post: { dark: 'bloom', light: 'bubble' },
     vert: VERT,

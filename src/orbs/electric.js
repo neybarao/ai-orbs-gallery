@@ -4,9 +4,11 @@ export default {
   id: 'electric',
   name: 'Plasma',
   description: 'Plasma globe: tendrils snake from the core to the glass and flare on contact.',
+  category: 'glass',
   tags: ['electric', 'plasma'],
   defaults: { colorA: '#c86bff', colorB: '#3a1d8f', colorC: '#e9f0ff', glow: 0.6, detail: 0.5 },
   labels: { detail: 'Tendrils' },
+  ink: true, // light theme: the light is redrawn as ink
   frag: /* glsl */ `
 float wrapA(float a){ return a - 6.2831853 * floor((a + PI) / 6.2831853); }
 // angular wander of a tendril along the radius (continuous in time, no stepping)
@@ -51,8 +53,8 @@ vec4 orb(vec2 p){
       acc += (uColorC * exp(-db / wb) * 0.7 + uColorA * exp(-db / (wb * 6.0)) * 0.15) * energy * fade * 0.8;
     }
     // flare where the tendril touches the glass
-    vec2 hitP = R * vec2(cos(a0 + wander(R, seed, t)), sin(a0 + wander(R, seed, t)));
-    float fl = exp(-length(p - hitP) * 38.0);
+    float fl = 0.0;
+    if (r > R - 0.16) { float ah = a0 + wander(R, seed, t); fl = exp(-length(p - R * vec2(cos(ah), sin(ah))) * 38.0); }
     acc += (uColorC * 0.6 + uColorA) * fl * energy * 0.55;
   }
   // electrode
